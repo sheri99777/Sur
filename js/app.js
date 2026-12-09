@@ -32,9 +32,33 @@ const SCALES = {
 };
 const STRICT = { 30: 'Relaxed (±30¢)', 20: 'Standard (±20¢)', 12: 'Strict (±12¢)' };
 
-let S = { saMidi: 54, saFine: 0, tol: 20, scale: 'all', first: 'Pa', vol: 0.5, range: { lo: 52, hi: 65, measured: false } };
+let S = { names: 'both', saMidi: 54, saFine: 0, tol: 20, scale: 'all', first: 'Pa', vol: 0.5, range: { lo: 52, hi: 65, measured: false } };
 const saHz = () => S.saMidi + S.saFine / 100; // Sa as midi float
 const saName = () => midiName(S.saMidi) + (S.saFine ? ' ' + fmtC(S.saFine) : '');
+// ---- note naming: sargam, Western, or both ----
+const wName = (midi, oct = true) => (oct ? midiName(midi) : WESTERN[((Math.round(midi) % 12) + 12) % 12]);
+const pcOf = (semi) => ((Math.round(semi) % 12) + 12) % 12;
+// short label, e.g. "Re (B3)"
+function nm(semi, sa = saHz(), oct = true) {
+  semi = Math.round(semi);
+  const sg = swaraLabel(pcOf(semi), Math.floor(semi / 12)), w = wName(sa + semi, oct);
+  return S.names === 'sargam' ? sg : S.names === 'western' ? w : `${sg} (${w})`;
+}
+// large label (HTML), Western shown underneath
+function bigName(semi, sa = saHz()) {
+  semi = Math.round(semi);
+  const sg = swaraLabel(pcOf(semi), Math.floor(semi / 12)), w = wName(sa + semi);
+  return S.names === 'sargam' ? sg : S.names === 'western' ? w : `${sg}<small class="wn">${w}</small>`;
+}
+const gutter = () => (S.names === 'sargam' ? 34 : 64);
+// 12-note map for a Sa: the answer to "if Sa is A, what is Re?"
+function mapCard(sa = saHz(), title = '') {
+  const cell = (semi) => `<div class="mc ${SHUDDHA.includes(semi) ? '' : 'k'}"><b>${SWARAS[semi]}</b><span>${wName(sa + semi, false)}</span></div>`;
+  return `<div class="notemap">${title ? `<p class="s"><b>${title}</b></p>` : ''}
+    <div class="mrow">${SHUDDHA.map(cell).join('')}<div class="mc"><b>Sa·</b><span>${wName(sa + 12, false)}</span></div></div>
+    <p class="s mute" style="margin:8px 0 4px">Komal (flat) and tivra notes</p>
+    <div class="mrow">${[1, 3, 6, 8, 10].map(cell).join('')}</div></div>`;
+}
 async function saveS() { await db.set('settings', S); applyS(); }
 function applyS() {
   $('#saLbl').textContent = saName();
@@ -127,6 +151,7 @@ async function renderHome() {
   const week = sess.filter((s) => s.at > Date.now() - 7 * 864e5).reduce((a, s) => a + (s.durSec || 0), 0);
   $('#minsLbl').textContent = `${Math.round(week / 60)} min practised this week`;
   $('#insight').innerHTML = esc(await insightText(sess));
+  $('#homeMap').innerHTML = mapCard(saHz(), `Your Sa is ${saName()}. So your notes are:`);
 }
 async function insightText(sess) {
   const base = (await db.sessions()).filter((s) => s.baseline);
@@ -159,8 +184,10 @@ function openSettings() {
     <label class="stack s">Tanpura first string<select id="firstSel">${['Pa', 'Ma', 'Ni'].map((o) => `<option ${o === S.first ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div>
     <label class="stack s">Fine tune: <b id="fineLbl">${fmtC(S.saFine)}</b><input type="range" id="fineSel" min="-50" max="50" step="1" value="${S.saFine}"></label>
     <p class="s mute">Fine tune lets you match a harmonium or guitar that isn’t at standard pitch.</p>
+    <div id="setMap">${mapCard(saHz(), 'With this Sa, your notes are:')}</div>
   </div>
   <div class="card stack"><h3>Feedback</h3>
+    <label class="stack s">Note names<select id="namesSel">${[['both', 'Sargam + Western (Re · B)'], ['sargam', 'Sargam only (Sa Re Ga)'], ['western', 'Western only (A B C♯)']].map(([k, v]) => `<option value="${k}" ${k === S.names ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="stack s">Scale (raag family) for judging notes<select id="scaleSel">${Object.entries(SCALES).map(([k, v]) => `<option value="${k}" ${k === S.scale ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>
     <label class="stack s">Strictness<select id="tolSel">${Object.entries(STRICT).map(([k, v]) => `<option value="${k}" ${+k === S.tol ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="stack s">Tanpura volume<input type="range" id="volSel" min="0.05" max="1" step="0.05" value="${S.vol}"></label>
@@ -174,15 +201,16 @@ function openSettings() {
     const p = +sheet.querySelector('#pcSel [aria-pressed=true]').dataset.pc;
     S.saMidi = (+$('#octSel').value + 1) * 12 + p;
     S.saFine = +$('#fineSel').value; S.first = $('#firstSel').value; S.scale = $('#scaleSel').value;
-    S.tol = +$('#tolSel').value; S.vol = +$('#volSel').value;
+    S.tol = +$('#tolSel').value; S.vol = +$('#volSel').value; S.names = $('#namesSel').value;
     $('#fineLbl').textContent = fmtC(S.saFine);
+    $('#setMap').innerHTML = mapCard(saHz(), 'With this Sa, your notes are:');
     await saveS();
   };
   sheet.querySelectorAll('#pcSel button').forEach((b) => (b.onclick = () => {
     sheet.querySelectorAll('#pcSel button').forEach((x) => x.setAttribute('aria-pressed', x === b)); upd();
     audioCtx(); playNote((+$('#octSel').value + 1) * 12 + +b.dataset.pc + S.saFine / 100, 0.8);
   }));
-  ['octSel', 'fineSel', 'firstSel', 'scaleSel', 'tolSel', 'volSel'].forEach((id) => ($('#' + id).oninput = upd));
+  ['octSel', 'fineSel', 'firstSel', 'scaleSel', 'tolSel', 'volSel', 'namesSel'].forEach((id) => ($('#' + id).oninput = upd));
   $('#rangeBtn').onclick = rangeTest;
 }
 
@@ -240,8 +268,14 @@ function drawLanes(g, W, H, lo, hi, opts = {}) {
       g.fillRect(0, yy - band, W, band * 2); g.globalAlpha = 1;
       g.strokeStyle = css('--acc'); g.lineWidth = 1.5;
     } else { g.strokeStyle = css('--line'); g.lineWidth = inScale ? 1 : 0.5; g.globalAlpha = inScale ? 1 : 0.45; }
-    g.beginPath(); g.moveTo(34, yy); g.lineTo(W, yy); g.stroke(); g.globalAlpha = 1;
-    if (inScale || pc === 0) { g.fillStyle = pc === 0 ? css('--acc') : css('--mute'); g.fillText(swaraLabel(pc, Math.floor(s / 12)), 4, yy); }
+    const gx = gutter();
+    g.beginPath(); g.moveTo(gx, yy); g.lineTo(W, yy); g.stroke(); g.globalAlpha = 1;
+    if (inScale || pc === 0) {
+      g.fillStyle = pc === 0 ? css('--acc') : css('--ink'); g.font = '700 12px Figtree,sans-serif';
+      const sg = swaraLabel(pc, Math.floor(s / 12)), w = wName(sa + s);
+      if (S.names === 'western') g.fillText(w, 4, yy);
+      else { g.fillText(sg, 4, yy); if (S.names === 'both') { const tw = g.measureText(sg).width; g.fillStyle = css('--mute'); g.font = '600 11px Figtree,sans-serif'; g.fillText(w, 8 + tw, yy); } }
+    }
   }
   return y;
 }
@@ -257,7 +291,7 @@ function drawLive() {
   g.lineWidth = 4; g.lineCap = 'round';
   let prev = null;
   for (const p of live.hist) {
-    if (x(p.t) < 30) { prev = null; continue; }
+    if (x(p.t) < gutter()) { prev = null; continue; }
     if (Number.isNaN(p.m)) { prev = null; continue; }
     if (prev && p.t - prev.t < 0.1 && Math.abs(p.m - prev.m) < 2) {
       g.strokeStyle = css(Math.abs(p.dev) <= S.tol ? '--ok' : p.dev < 0 ? '--flat' : '--sharp');
@@ -269,7 +303,7 @@ function drawLive() {
   g.font = '700 13px Figtree,sans-serif'; g.textBaseline = 'bottom';
   const sym = { clean: ['✓', '--ok'], scoop: ['↗ scoop', '--flat'], overshoot: ['↘ over', '--sharp'], flat: ['♭ flat', '--flat'], sharp: ['♯ sharp', '--sharp'] };
   for (const mk of live.marks) {
-    const xx = x(mk.t0); if (xx < 30) continue;
+    const xx = x(mk.t0); if (xx < gutter()) continue;
     const [t, col] = sym[mk.verdict]; g.fillStyle = css(col);
     g.fillText(t, Math.min(xx, W - 60), y(mk.settled) - 10);
   }
@@ -280,7 +314,7 @@ function drawLive() {
   }
 }
 function setMeter(dev, label) {
-  $('#lvSwara').textContent = label;
+  $('#lvSwara').innerHTML = label;
   const tol = S.tol;
   $('#lvCents').innerHTML = dev == null ? 'Listening…' : `<span class="${cls(dev, tol)}">${fmtC(dev)} ${Math.abs(dev) <= tol ? 'in tune' : dev < 0 ? 'flat' : 'sharp'}</span>`;
   $('#lvNeedle').style.left = (dev == null ? 50 : clamp(50 + dev, 2, 98)) + '%';
@@ -307,7 +341,7 @@ async function startLive() {
       live.smooth.push(m); if (live.smooth.length > 5) live.smooth.shift();
       m = median(live.smooth);
       const sw = swaraOf(m, saHz()); dev = sw.cents;
-      setMeter(dev, sw.label);
+      setMeter(dev, bigName(sw.semi));
       // keep lanes around the voice
       if (m < live.lo + 1) { live.lo -= 5; live.hi -= 5; } else if (m > live.hi - 1) { live.lo += 5; live.hi += 5; }
     } else { live.smooth = []; }
@@ -321,6 +355,7 @@ async function startLive() {
 }
 function onLiveNote(note, pcs) {
   const j = judgeNote(note, saHz(), S.tol, pcs);
+  j.label = nm(j.semi);
   live.judged.push(j); live.marks.push(j); if (live.marks.length > 30) live.marks.shift();
   const txt = { clean: `✓ ${j.label} landed clean (${fmtC(j.dev)})`, scoop: `↗ ${j.label}: started ${fmtC(j.att)} low, slid up`, overshoot: `↘ ${j.label}: started ${fmtC(j.att)} high, came down`, flat: `♭ ${j.label} held ${fmtC(j.dev)} flat`, sharp: `♯ ${j.label} held ${fmtC(j.dev)} sharp` }[j.verdict];
   const el = $('#lvVerdict'); el.textContent = txt; el.className = 'verdict ' + ({ clean: 'ok', scoop: 'flat', flat: 'flat', overshoot: 'sharp', sharp: 'sharp' }[j.verdict]);
@@ -344,7 +379,7 @@ async function stopLive() {
 }
 function summaryCard(s, judged) {
   const worst = [...judged].sort((a, b) => Math.abs(b.dev) - Math.abs(a.dev)).slice(0, 3);
-  const per = Object.entries(s.perSwara).sort((a, b) => +a[0] - +b[0]).map(([pc, [n, sum]]) => `<span class="chip"><b>${SWARAS[pc]}</b> <span class="${cls(sum / n, S.tol)}">${fmtC(sum / n)}</span></span>`).join(' ');
+  const per = Object.entries(s.perSwara).sort((a, b) => +a[0] - +b[0]).map(([pc, [n, sum]]) => `<span class="chip"><b>${nm(+pc, saHz(), false)}</b> <span class="${cls(sum / n, S.tol)}">${fmtC(sum / n)}</span></span>`).join(' ');
   return `<div class="card stack"><h3>Session summary</h3>
   <div class="row"><span class="chip ok">✓ clean ${s.clean}</span><span class="chip flat">↗ scooped ${s.scoop}</span><span class="chip flat">♭ flat ${s.flat}</span><span class="chip sharp">♯ sharp ${s.sharp}</span><span class="chip sharp">↘ overshot ${s.overshoot}</span></div>
   <p>Average ${fmtC(s.meanDev)} per held note${s.saDev != null ? `, Sa ${fmtC(s.saDev)}` : ''}.</p>
@@ -427,8 +462,8 @@ function stepScore(dev, att, wob, w = [0.5, 0.3, 0.2]) {
   return 100 * (w[0] * a + w[1] * b + w[2] * c);
 }
 async function runStep(st, sa, my, i, n, w) {
-  const target = sa + st.s; const pc = ((st.s % 12) + 12) % 12; const label = swaraLabel(pc, Math.floor(st.s / 12));
-  $('#drNote').textContent = label; $('#drRing').style.width = '0%'; $('#drCents').textContent = '';
+  const target = sa + st.s; const pc = ((st.s % 12) + 12) % 12; const label = nm(st.s, sa);
+  $('#drNote').innerHTML = bigName(st.s, sa); $('#drRing').style.width = '0%'; $('#drCents').textContent = '';
   if ($('#drGuide')?.checked) { $('#drState').textContent = `Step ${i + 1}/${n} · listen`; playNote(target, 1); await sleep(1250); }
   if (my !== runId) return { miss: true, score: 0, label };
   $('#drState').textContent = `Step ${i + 1}/${n} · sing ${label}`;
@@ -439,7 +474,7 @@ async function runStep(st, sa, my, i, n, w) {
       if (f.voiced) {
         const m = fold(f.midi, target); const dev = (m - target) * 100;
         $('#drNeedle').style.left = clamp(50 + dev, 2, 98) + '%';
-        $('#drCents').innerHTML = `<span class="${cls(dev, S.tol)}">${fmtC(dev)}</span>`;
+        $('#drCents').innerHTML = Math.abs(dev) > 100 ? `<span class="${dev < 0 ? 'flat' : 'sharp'}">${dev < 0 ? '↑ go higher' : '↓ go lower'}</span>` : `<span class="${cls(dev, S.tol)}">${fmtC(dev)}</span>`;
         if (lastT != null && started) voicedT += Math.min(0.05, el - lastT);
         started = true; gapStart = null; fr.push({ t: el, m });
         $('#drRing').style.width = Math.min(100, (voicedT / st.hold) * 100) + '%';
@@ -463,8 +498,8 @@ async function runStep(st, sa, my, i, n, w) {
   return { label, dev, score: stepScore(dev, attDev, wob, w), j: { pc, dev, att: attDev, wobble: wob, verdict, label } };
 }
 async function runPhrase(st, sa, my, i, n) {
-  const label = st.phrase.map((s) => swaraLabel(((s % 12) + 12) % 12, Math.floor(s / 12))).join(' ');
-  $('#drNote').textContent = label; $('#drRing').style.width = '0%'; $('#drCents').textContent = '';
+  const label = st.phrase.map((s) => nm(s, sa, false)).join(' ');
+  $('#drNote').innerHTML = `<span style="font-size:${S.names === 'both' ? 30 : 44}px">${label}</span>`; $('#drRing').style.width = '0%'; $('#drCents').textContent = '';
   $('#drState').textContent = `Phrase ${i + 1}/${n} · listen`;
   st.phrase.forEach((s, k) => playNote(sa + s, 0.6, k * 0.65));
   await sleep(st.phrase.length * 650 + 400);
@@ -474,7 +509,7 @@ async function runPhrase(st, sa, my, i, n) {
     const tr = new NoteTracker({ minDur: 0.18, attackWin: 0.1, jump: 0.6, gap: 0.12 }); const out = []; const t0 = performance.now(); let lastVoice = null;
     const off = mic.on((f) => {
       const el = (performance.now() - t0) / 1000;
-      if (f.voiced) { lastVoice = el; const sw = swaraOf(f.midi, sa); $('#drCents').textContent = sw.label; }
+      if (f.voiced) { lastVoice = el; const sw = swaraOf(f.midi, sa); $('#drCents').textContent = nm(sw.semi, sa); }
       const nt = tr.push(el, f.voiced ? f.midi : NaN); if (nt) out.push(nt);
       $('#drRing').style.width = Math.min(100, (out.length / st.phrase.length) * 100) + '%';
       if (out.length >= st.phrase.length || el > 3 + st.phrase.length * 1.5 || (lastVoice != null && el - lastVoice > 1.2 && out.length) || my !== runId) {
@@ -498,7 +533,7 @@ async function openEar(key) {
   const my = ++runId; audioCtx();
   const sa = saHz(); const e = EARS[key];
   const N = key === 'name' ? 12 : 16;
-  const opts = key === 'intune' ? ['Flat', 'In tune', 'Sharp'] : key === 'updown' ? ['Lower', 'Higher'] : ['Sa', 'Re', 'Ga', 'Ma', 'Pa', 'Dha', 'Ni'];
+  const opts = key === 'intune' ? ['Flat', 'In tune', 'Sharp'] : key === 'updown' ? ['Lower', 'Higher'] : SHUDDHA.map((s) => (S.names === 'sargam' ? SWARAS[s] : S.names === 'western' ? wName(sa + s, false) : `${SWARAS[s]}<small class="wn">${wName(sa + s, false)}</small>`));
   openSheet(e.title, `<p class="mute s">${e.sub} ${key !== 'updown' ? 'You’ll hear Sa first as your reference.' : ''}</p>
     <div class="target"><div class="s mute" id="erState">Trial 1/${N}</div><div class="big" id="erBig">♪</div><div class="cents" id="erSub"></div></div>
     <div class="answers ${opts.length > 3 ? 'seven' : ''}" id="erAns">${opts.map((o, i) => `<button class="btn" data-a="${i}">${o}</button>`).join('')}</div>
@@ -579,26 +614,60 @@ $('#songFile').onchange = async (ev) => {
 };
 $('#songType').onclick = () => {
   const pc = ((S.saMidi % 12) + 12) % 12;
-  openSheet('Type a melody in sargam', `<div class="card stack">
+  openSheet('Type a melody', `<div class="card stack">
     <label class="stack s">Title<input type="text" id="tyTitle" placeholder="e.g. Practice phrase"></label>
     <div class="grid2"><label class="stack s">Sa of the song<select id="tyPc">${WESTERN.map((n, i) => `<option value="${i}" ${i === pc ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="stack s">Tempo (beats/min)<input type="number" id="tyBpm" value="70" min="30" max="200"></label></div>
-    <label class="stack s">Notes<textarea id="tyText" placeholder="S R G m P - P - | G m P D P - - -"></textarea></label>
-    <p class="s mute">One token per beat. <b>S R G m P D N</b> = shuddha; lowercase <b>r g d n</b> = komal; capital <b>M</b> = tivra Ma. Put <b>.</b> before a note for the low octave (<b>.N</b>), <b>'</b> after for high (<b>S'</b>). <b>-</b> holds the previous note one more beat, <b>_</b> is a rest, <b>|</b> is ignored.</p>
+    <label class="stack s">I’ll write the notes as<select id="tyMode"><option value="west">Western letters (A B C# D…)</option><option value="sarg">Sargam letters (S R G m…)</option></select></label>
+    <div id="tyMap"></div>
+    <label class="stack s">Notes<textarea id="tyText" placeholder="A B C# D E - E - | C# D E F# E - - -"></textarea></label>
+    <div class="card" style="padding:12px"><p class="s mute" style="margin:0 0 4px">Preview</p><div id="tyPrev" class="s">Type some notes above.</div></div>
+    <p class="s mute" id="tyHelp"></p>
     <p id="tyErr" class="sharp s"></p><button class="btn pri big" id="tySave">Create song</button></div>`);
-  $('#tySave').onclick = async () => {
-    const MAP = { S: 0, r: 1, R: 2, g: 3, G: 4, m: 5, M: 6, P: 7, d: 8, D: 9, n: 10, N: 11 };
+  const HELP = {
+    west: 'One note per beat: <b>A B C# D</b> (use <b>#</b> or <b>b</b> for sharps/flats, e.g. <b>F#</b>, <b>Bb</b>). Add an octave number if you want (<b>A3</b>, <b>C#4</b>); otherwise each note goes to the octave closest to the one before. <b>-</b> holds the previous note one more beat, <b>_</b> is a rest, <b>|</b> is ignored.',
+    sarg: 'One note per beat. <b>S R G m P D N</b> = shuddha; lowercase <b>r g d n</b> = komal; capital <b>M</b> = tivra Ma. Put <b>.</b> before a note for the low octave (<b>.N</b>), <b>\'</b> after for high (<b>S\'</b>). <b>-</b> holds the previous note one more beat, <b>_</b> is a rest, <b>|</b> is ignored.',
+  };
+  const MAP = { S: 0, r: 1, R: 2, g: 3, G: 4, m: 5, M: 6, P: 7, d: 8, D: 9, n: 10, N: 11 };
+  const LET = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const parse = () => {
     const bpm = clamp(+$('#tyBpm').value || 70, 30, 200), beat = 60 / bpm, tPc = +$('#tyPc').value;
     const saM = 48 + tPc + (tPc < 6 ? 12 : 0); // Sa between F#3 and F4
-    const notes = []; let t = 0; const bad = [];
+    const west = $('#tyMode').value === 'west';
+    const notes = []; let t = 0; const bad = []; let prev = saM;
     for (const tok of $('#tyText').value.trim().split(/\s+/)) {
       if (!tok || tok === '|') continue;
       if (tok === '-') { if (notes.length) notes.at(-1).d += beat; t += beat; continue; }
       if (tok === '_' || tok === ',') { t += beat; continue; }
-      const mt = tok.match(/^(\.*)([SrRgGmMPdDnN])('*)$/);
-      if (!mt) { bad.push(tok); continue; }
-      notes.push({ t: +t.toFixed(3), d: beat, m: saM + MAP[mt[2]] - 12 * mt[1].length + 12 * mt[3].length, c: 0 }); t += beat;
+      let m = null;
+      if (west) {
+        const mt = tok.match(/^([A-Ga-g])([#♯b♭]?)(\d)?$/);
+        if (mt) {
+          const pc = (LET[mt[1].toUpperCase()] + (/[#♯]/.test(mt[2]) ? 1 : /[b♭]/.test(mt[2]) ? -1 : 0) + 12) % 12;
+          if (mt[3] != null) m = (+mt[3] + 1) * 12 + pc;
+          else { m = pc + 12 * Math.round((prev - pc) / 12); }
+        }
+      } else {
+        const mt = tok.match(/^(\.*)([SrRgGmMPdDnN])('*)$/);
+        if (mt) m = saM + MAP[mt[2]] - 12 * mt[1].length + 12 * mt[3].length;
+      }
+      if (m == null) { bad.push(tok); continue; }
+      notes.push({ t: +t.toFixed(3), d: beat, m, c: 0 }); t += beat; prev = m;
     }
+    return { notes, bad, t, saM, tPc };
+  };
+  const refresh = () => {
+    const w = $('#tyMode').value === 'west';
+    $('#tyHelp').innerHTML = HELP[w ? 'west' : 'sarg'];
+    $('#tyText').placeholder = w ? 'A B C# D E - E - | C# D E F# E - - -' : "S R G m P - P - | G m P D P - - -";
+    const { notes, bad, saM } = parse();
+    $('#tyMap').innerHTML = mapCard(saM, `With Sa = ${WESTERN[saM % 12]}:`);
+    $('#tyPrev').innerHTML = notes.length ? notes.map((n) => `<span class="chip">${esc(nm(n.m - saM, saM))}</span>`).join(' ') + (bad.length ? `<p class="sharp">Didn’t understand: ${esc(bad.slice(0, 5).join(' '))}</p>` : '') : 'Type some notes above.';
+  };
+  ['tyMode', 'tyPc', 'tyText'].forEach((id) => ($('#' + id).oninput = refresh));
+  refresh();
+  $('#tySave').onclick = async () => {
+    const { notes, bad, t, saM, tPc } = parse();
     if (bad.length) { $('#tyErr').textContent = 'Didn’t understand: ' + bad.slice(0, 5).join(' '); return; }
     if (notes.length < 2) { $('#tyErr').textContent = 'Type at least two notes.'; return; }
     const contour = []; for (let x = 0; x < t; x += 0.02) { const n = notes.find((q) => x >= q.t && x < q.t + q.d * 0.95); contour.push(n ? n.m * 100 : -1); }
@@ -677,18 +746,18 @@ function drawRoll(song) {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
     const sh = song.shift || 0, sa0 = songSa(song);
     const ms = song.notes.map((n) => n.m); const lo = Math.min(...ms) - 2, hi = Math.max(...ms) + 2;
-    const x = (t) => 36 + (t / song.duration) * (W - 44), y = (m) => H - 8 - ((m - lo) / (hi - lo)) * (H - 16);
+    const L = gutter() + 2, x = (t) => L + (t / song.duration) * (W - L - 8), y = (m) => H - 8 - ((m - lo) / (hi - lo)) * (H - 16);
     let out = '';
     for (let m = Math.ceil(lo); m <= hi; m++) {
       const pc = (((m - sa0) % 12) + 12) % 12; if (!SHUDDHA.includes(pc)) continue;
-      out += `<line x1="34" x2="${W}" y1="${y(m)}" y2="${y(m)}" stroke="${css(pc === 0 ? '--acc' : '--line')}" stroke-width="${pc === 0 ? 1.4 : 0.8}"/>`;
-      out += `<text x="2" y="${y(m) + 4}" font-size="11" font-weight="600" fill="${css(pc === 0 ? '--acc' : '--mute')}">${esc(swaraOf(m, sa0).label)}</text>`;
+      out += `<line x1="${L - 2}" x2="${W}" y1="${y(m)}" y2="${y(m)}" stroke="${css(pc === 0 ? '--acc' : '--line')}" stroke-width="${pc === 0 ? 1.4 : 0.8}"/>`;
+      out += `<text x="2" y="${y(m) + 4}" font-size="11" font-weight="600" fill="${css(pc === 0 ? '--acc' : '--mute')}">${esc(nm(m - sa0, sa0))}</text>`;
     }
     let path = '', pen = false;
     song.contour.forEach((v, i) => { if (v < 0) { pen = false; return; } const px = x(i * 0.02), py = y(v / 100); path += (pen ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); pen = true; });
     out += `<path d="${path}" fill="none" stroke="${css('--mute')}" stroke-width="1" opacity=".55"/>`;
     song.notes.forEach((n) => { out += `<rect x="${x(n.t)}" y="${y(n.m) - 3}" width="${Math.max(2, x(n.t + n.d) - x(n.t))}" height="6" rx="3" fill="${css('--acc')}"/>`; });
-    out += `<text x="${W - 4}" y="14" text-anchor="end" font-size="11" fill="${css('--mute')}">${sh ? 'shown in original key' : ''}</text>`;
+    out += `<text x="${W - 4}" y="14" text-anchor="end" font-size="11" fill="${css('--mute')}">${sh ? 'note names shown in original key' : ''}</text>`;
     svg.innerHTML = out;
   };
   draw(); new ResizeObserver(draw).observe(svg);
@@ -748,13 +817,15 @@ async function singAlong(song) {
       const x0 = x(n.t), x1 = x(n.t + n.d); if (x1 < 30 || x0 > W) continue;
       g.fillStyle = css('--acc'); g.globalAlpha = n.t + n.d < now ? 0.35 : 0.85;
       const hgt = Math.max(8, (H / (hi - lo)) * 0.5);
-      g.beginPath(); g.roundRect(Math.max(34, x0), y(n.m) - hgt / 2, Math.max(3, x1 - Math.max(34, x0) - 2), hgt, 5); g.fill(); g.globalAlpha = 1;
-      if (x1 - x0 > 28 && x0 > 34) { g.fillStyle = '#1a1206'; g.fillText(swaraOf(n.m, sa0).name, x0 + 5, y(n.m)); }
+      const gx = gutter();
+      g.beginPath(); g.roundRect(Math.max(gx, x0), y(n.m) - hgt / 2, Math.max(3, x1 - Math.max(gx, x0) - 2), hgt, 5); g.fill(); g.globalAlpha = 1;
+      const bl = nm(n.m - sa0, sa0, false);
+      if (x1 - x0 > g.measureText(bl).width + 10 && x0 > gutter()) { g.fillStyle = '#1a1206'; g.fillText(bl, x0 + 5, y(n.m)); }
     }
     g.strokeStyle = css('--ink'); g.globalAlpha = 0.4; g.lineWidth = 2; g.beginPath(); g.moveTo(nowX, 0); g.lineTo(nowX, H); g.stroke(); g.globalAlpha = 1;
     g.lineWidth = 4; g.lineCap = 'round'; let p = null;
     for (const u of user) {
-      if (Number.isNaN(u.m) || x(u.t) < 34) { p = null; continue; }
+      if (Number.isNaN(u.m) || x(u.t) < gutter()) { p = null; continue; }
       const tgt = notes.find((n) => u.t >= n.t && u.t < n.t + n.d);
       const mm = tgt ? fold(u.m, tgt.m) : u.m; const dev = tgt ? (mm - tgt.m) * 100 : 0;
       if (p && Math.abs(mm - p.m) < 2) { g.strokeStyle = css(!tgt ? '--mute' : Math.abs(dev) <= S.tol ? '--ok' : dev < 0 ? '--flat' : '--sharp'); g.beginPath(); g.moveTo(x(p.t), y(p.m)); g.lineTo(x(u.t), y(mm)); g.stroke(); }
@@ -775,7 +846,7 @@ async function singAlong(song) {
       hsum += n.d * Math.min(1, hit);
       const dev = median(devs); const att = median(devs.slice(0, 4));
       const pc = (((n.m - sa0) % 12) + 12) % 12;
-      judged.push({ pc, dev, att, verdict: Math.abs(dev) > S.tol ? (dev < 0 ? 'flat' : 'sharp') : att < -45 ? 'scoop' : 'clean', label: swaraOf(n.m, sa0).label });
+      judged.push({ pc, dev, att, verdict: Math.abs(dev) > S.tol ? (dev < 0 ? 'flat' : 'sharp') : att < -45 ? 'scoop' : 'clean', label: nm(n.m - sa0, sa0) });
     }
     const score = (100 * hsum) / Math.max(0.01, wsum);
     const s = summarize(judged);
@@ -837,7 +908,7 @@ async function renderProgress() {
   if (!pool.some((s) => Object.keys(s.perSwara).length)) { pool = all.filter((s) => s.baseline); note = '<p class="s mute">Showing your Dec 6 videos until you have practice data.</p>'; }
   const agg = {}; pool.forEach((s) => Object.entries(s.perSwara || {}).forEach(([pc, [n, sum]]) => { const a = agg[pc] || (agg[pc] = [0, 0]); a[0] += n; a[1] += sum; }));
   const rows = Object.entries(agg).filter(([, [n]]) => n >= 2).sort((a, b) => +a[0] - +b[0]);
-  $('#swaraBars').innerHTML = rows.length ? note + rows.map(([pc, [n, sum]]) => { const v = sum / n; const w = Math.min(50, Math.abs(v)); return `<div class="bar"><b>${SWARAS[pc]}</b><div class="track"><span class="c"></span><i style="${v < 0 ? `right:50%;width:${w}%` : `left:50%;width:${w}%`};background:var(${Math.abs(v) <= S.tol / 2 ? '--ok' : v < 0 ? '--flat' : '--sharp'})"></i></div><span class="${cls(v, S.tol / 2)}" style="text-align:right">${fmtC(v)}</span></div>`; }).join('') : '<p class="mute s">No data yet.</p>';
+  $('#swaraBars').innerHTML = rows.length ? note + rows.map(([pc, [n, sum]]) => { const v = sum / n; const w = Math.min(50, Math.abs(v)); return `<div class="bar"><b>${nm(+pc, saHz(), false)}</b><div class="track"><span class="c"></span><i style="${v < 0 ? `right:50%;width:${w}%` : `left:50%;width:${w}%`};background:var(${Math.abs(v) <= S.tol / 2 ? '--ok' : v < 0 ? '--flat' : '--sharp'})"></i></div><span class="${cls(v, S.tol / 2)}" style="text-align:right">${fmtC(v)}</span></div>`; }).join('') : '<p class="mute s">No data yet.</p>';
   const fdt = (ms) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const list = [...all].reverse().slice(0, 25);
   $('#sessTable').innerHTML = `<thead><tr><th>When</th><th>Activity</th><th class="n">Result</th></tr></thead><tbody>${list.map((s) => `<tr><td>${s.baseline ? 'Dec 6' : esc(fdt(s.at))}</td><td>${esc(s.name)}</td><td class="n">${s.score != null ? Math.round(s.score) + (s.type === 'song' ? '%' : '') : s.meanDev != null ? fmtC(s.meanDev) : '–'}${s.earThreshold ? ` · ${Math.round(s.earThreshold)}¢` : ''}</td></tr>`).join('')}</tbody>`;

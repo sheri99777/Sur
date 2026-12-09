@@ -45,6 +45,12 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:36px}
 .stack{display:grid;gap:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--card2);font-size:13px;font-weight:600;white-space:nowrap}
 .flat{color:var(--flat)}.sharp{color:var(--sharp)}.ok{color:var(--ok)}.acc{color:var(--acc)}
+.wn{display:block;font-size:.42em;font-weight:700;color:var(--mute);line-height:1.1;margin-top:2px}
+.answers .btn .wn{font-size:13px}
+.notemap .mrow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.notemap .mc{display:grid;justify-items:center;padding:7px 2px;border-radius:10px;background:var(--card2);font-size:14px;line-height:1.2}
+.notemap .mc b{font-weight:800}.notemap .mc span{color:var(--acc);font-weight:700}
+.notemap .mc.k{background:transparent;border:1px dashed var(--line)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -93,6 +99,7 @@ nav.tabs a[aria-current=page]{color:var(--acc)}
     <div class="row"><h2 class="grow">Today’s riyaz</h2><small>about 15 min</small></div>
     <ul id="planList"></ul>
   </div>
+  <div class="card stack" id="homeMap"></div>
   <div class="card stack">
     <h3>Tips for good readings</h3>
     <p class="s mute">Use wired or Bluetooth earphones so the tanpura doesn’t leak into the mic. Hold the phone about 30 cm from your mouth, in a quiet room. Set Sa to the key you actually sing in (tap <b>Sa</b> at the top).</p>
@@ -104,7 +111,7 @@ nav.tabs a[aria-current=page]{color:var(--acc)}
 .stage{position:relative;height:clamp(300px,52vh,460px);background:var(--card);border-radius:22px;border:1px solid var(--line);overflow:hidden}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .readout{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
-.swara{font-size:52px;font-weight:800;line-height:1;min-width:2.6ch}
+.swara{font-size:52px;font-weight:800;line-height:1;min-width:2.6ch;text-align:center}
 .cents{font-size:20px;font-weight:700}
 .meter{position:relative;height:14px;border-radius:99px;background:var(--card2);margin-top:6px}
 .meter .zone{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 30%,transparent);border-radius:99px}
@@ -225,7 +232,7 @@ tr.sel td{background:var(--acc2)}
 .sheethead{display:flex;align-items:center;gap:10px}
 .close{width:46px;height:46px;border-radius:14px;background:var(--card2);font-size:24px;line-height:1}
 .target{display:grid;justify-items:center;gap:4px;padding:18px;background:var(--card);border-radius:22px;border:1px solid var(--line)}
-.target .big{font-size:76px;font-weight:800;line-height:1}
+.target .big{font-size:76px;font-weight:800;line-height:1;text-align:center}
 .ring{width:100%;height:10px;border-radius:99px;background:var(--card2);overflow:hidden}.ring i{display:block;height:100%;background:var(--acc);width:0;transition:width .1s linear}
 .results{display:flex;flex-wrap:wrap;gap:6px}
 .res{padding:6px 10px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:700}
