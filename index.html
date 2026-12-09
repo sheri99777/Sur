@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#100e1c">
+<title>Sur · Daily Riyaz</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@600&text=%D8%B3%D9%8F%D8%B1&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, serious practice companion; encouraging but honest about cents.
+   IDEA: the mehfil at night — a tanpura drone and a single lamp; your voice is a line of light against the swara lanes.
+   PICTURE: the live pitch lane (sargam rails + glowing trail) is the hero on every singing screen.
+   COLOUR and TYPE: deep indigo night, marigold for Sa and actions; cool blue = flat, coral = sharp, mint = in tune. Figtree + a Nastaliq wordmark.
+   LAYOUT: phone-first single column, sticky top bar with Sa + drone, bottom tab bar, full-screen sheets for drills. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f2fa,#100e1c);--card:light-dark(#fff,#1b1830);--card2:light-dark(#ebe7f5,#252140);
+--ink:light-dark(#1a1630,#f2ede4);--mute:light-dark(#5d5873,#aaa4bf);--line:light-dark(#dcd6ea,#332e52);
+--acc:light-dark(#b0650a,#f5a524);--acc2:light-dark(#fbe3bf,#3a2c14);--ok:light-dark(#0b8a63,#3ccf9e);
+--flat:light-dark(#2867d0,#6aa8ff);--sharp:light-dark(#cf4a26,#ff7a59);--r:18px;
+--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}h1{font-size:30px;font-weight:800}h2{font-size:21px;font-weight:700}h3{font-size:17px;font-weight:700}
+p{margin:.3em 0}small,.mute{color:var(--mute)}.s{font-size:13px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.btn{min-height:46px;padding:0 18px;border-radius:14px;background:var(--card2);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.pri{background:var(--acc);color:#1a1206}.btn.ghost{background:transparent;border:1.5px solid var(--line)}.btn.big{min-height:56px;font-size:18px;width:100%}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn:disabled{opacity:.45}
+select,input[type=number],input[type=text],textarea{min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:8px 12px;font-size:16px;width:100%}
+textarea{min-height:120px;font-family:ui-monospace,monospace}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:36px}
+.card{background:var(--card);border-radius:var(--r);padding:18px;border:1px solid var(--line)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stack{display:grid;gap:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--card2);font-size:13px;font-weight:600;white-space:nowrap}
+.flat{color:var(--flat)}.sharp{color:var(--sharp)}.ok{color:var(--ok)}.acc{color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);padding:calc(var(--safe-t) + 10px) 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.mark{font-family:'Noto Nastaliq Urdu',serif;font-size:26px;line-height:1;color:var(--acc);padding-bottom:6px}
+.brand{font-weight:800;font-size:19px;letter-spacing:-.01em}
+.sabtn{margin-inline-start:auto;min-height:40px;padding:0 12px;border-radius:12px;background:var(--card2);font-weight:700;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.drone{min-height:40px;padding:0 12px;border-radius:12px;background:var(--card2);font-weight:700;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.drone[aria-pressed=true]{background:var(--acc);color:#1a1206}
+.drone .wave{width:18px;height:14px}
+main{max-width:620px;margin:0 auto;padding:16px 16px calc(96px + var(--safe-b))}
+section[data-view]{display:none}section[data-view].on{display:grid;gap:16px}
+nav.tabs{position:fixed;inset:auto 0 0 0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+nav.tabs a{display:grid;justify-items:center;gap:2px;padding:9px 0 8px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:600;min-height:58px}
+nav.tabs a svg{width:24px;height:24px}
+nav.tabs a[aria-current=page]{color:var(--acc)}
+</style>
+<header class="top">
+  <span class="mark" aria-hidden="true">سُر</span><span class="brand">Sur</span>
+  <button class="sabtn" id="saBtn" aria-label="Change Sa and settings">Sa <span id="saLbl">F♯3</span></button>
+  <button class="drone" id="droneBtn" aria-pressed="false" aria-label="Tanpura drone">
+    <svg class="wave" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 7h2l2-5 3 10 3-8 2 5h4"/></svg>Tanpura</button>
+</header>
+
+<main>
+<!-- HOME -->
+<style>
+.hero{background:linear-gradient(160deg,var(--card2),var(--card));border-radius:24px;padding:20px;border:1px solid var(--line);display:grid;gap:12px}
+.streak{display:flex;gap:16px;align-items:baseline}.streak b{font-size:44px;line-height:1;color:var(--acc);font-weight:800}
+.plan{display:grid;gap:8px}
+.plan li{list-style:none;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 12px 14px}
+.plan ul{margin:0;padding:0;display:grid;gap:8px}
+.tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center}
+.plan li.done .tick{background:var(--ok);border-color:var(--ok);color:#03241a}
+.plan li .grow b{display:block}.plan li .grow span{font-size:13px;color:var(--mute)}
+.insight{border-inline-start:4px solid var(--acc);padding:12px 14px;background:var(--acc2);border-radius:12px}
+</style>
+<section data-view="home">
+  <div class="hero">
+    <div class="streak"><b id="streakN">0</b><span><b style="font-size:18px;color:var(--ink)">day streak</b><br><small id="minsLbl">0 min practised this week</small></span></div>
+    <div class="insight" id="insight">Your baseline from the Dec 6 videos is loaded. Today, work on landing Sa without sliding up into it.</div>
+  </div>
+  <div class="plan">
+    <div class="row"><h2 class="grow">Today’s riyaz</h2><small>about 15 min</small></div>
+    <ul id="planList"></ul>
+  </div>
+  <div class="card stack">
+    <h3>Tips for good readings</h3>
+    <p class="s mute">Use wired or Bluetooth earphones so the tanpura doesn’t leak into the mic. Hold the phone about 30 cm from your mouth, in a quiet room. Set Sa to the key you actually sing in (tap <b>Sa</b> at the top).</p>
+  </div>
+</section>
+
+<!-- LIVE -->
+<style>
+.stage{position:relative;height:clamp(300px,52vh,460px);background:var(--card);border-radius:22px;border:1px solid var(--line);overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.readout{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.swara{font-size:52px;font-weight:800;line-height:1;min-width:2.6ch}
+.cents{font-size:20px;font-weight:700}
+.meter{position:relative;height:14px;border-radius:99px;background:var(--card2);margin-top:6px}
+.meter .zone{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 30%,transparent);border-radius:99px}
+.meter .needle{position:absolute;top:-5px;width:4px;height:24px;border-radius:3px;background:var(--ink);transform:translateX(-2px);transition:left .08s linear}
+.meter .mid{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:22px;font-weight:800;line-height:1.1}.stat span{font-size:12px;color:var(--mute)}
+.verdict{min-height:24px;font-weight:600}
+</style>
+<section data-view="live">
+  <div class="readout">
+    <div class="swara" id="lvSwara">–</div>
+    <div><div class="cents" id="lvCents">Tap Start and sing</div>
+      <div class="meter" aria-hidden="true"><div class="zone" id="lvZone"></div><div class="mid"></div><div class="needle" id="lvNeedle" style="left:50%"></div></div>
+      <div class="row s mute" style="justify-content:space-between;margin-top:4px"><span>flat</span><span>sharp</span></div></div>
+  </div>
+  <div class="stage"><canvas id="lvCanvas"></canvas></div>
+  <div class="verdict" id="lvVerdict" aria-live="polite"></div>
+  <div class="stats">
+    <div class="stat"><b id="stNotes">0</b><span>notes</span></div>
+    <div class="stat"><b id="stClean">–</b><span>clean landings</span></div>
+    <div class="stat"><b id="stBias">–</b><span>avg offset</span></div>
+    <div class="stat"><b id="stSa">–</b><span>Sa offset</span></div>
+  </div>
+  <div class="row"><button class="btn pri big grow" id="lvStart">Start</button></div>
+  <div class="row"><label class="row s"><input type="checkbox" id="lvRec"> Record so I can listen back</label></div>
+  <div id="lvSummary"></div>
+</section>
+
+<!-- DRILLS -->
+<style>
+.list{display:grid;gap:10px}
+.item{display:flex;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;text-align:start;width:100%}
+.item .ic{width:46px;height:46px;border-radius:14px;background:var(--acc2);color:var(--acc);display:grid;place-items:center;font-weight:800;flex:none;font-size:15px}
+.item .grow b{display:block}.item .grow span{font-size:13px;color:var(--mute)}
+.best{font-weight:800;color:var(--acc);font-size:15px;white-space:nowrap}
+</style>
+<section data-view="drills">
+  <h2>Voice drills</h2>
+  <p class="s mute">The app plays each note, then you sing it back. You’re scored on how you <b>land</b> (the first moment of the note), how close you <b>settle</b>, and how <b>steady</b> you hold.</p>
+  <div class="list" id="drillList"></div>
+  <h2 style="margin-top:8px">Ear training</h2>
+  <div class="list" id="earList"></div>
+</section>
+
+<!-- SONGS -->
+<style>
+.songhead{display:grid;gap:10px}
+.keybar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
+.step button{width:46px;height:46px;font-size:22px;font-weight:700;background:var(--card2)}
+.step output{min-width:64px;text-align:center;font-weight:800}
+.roll{position:relative;height:220px;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.roll svg{position:absolute;inset:0;width:100%;height:100%}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:12px;color:var(--mute);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sel td{background:var(--acc2)}
+.scroll{overflow-x:auto}
+.progressbar{height:10px;border-radius:99px;background:var(--card2);overflow:hidden}.progressbar i{display:block;height:100%;background:var(--acc);width:0}
+</style>
+<section data-view="songs">
+  <div id="songListView" class="stack">
+    <h2>Songs</h2>
+    <p class="s mute">Load a recording of a song you want to learn. Best results: one voice or one melody instrument (harmonium, flute, your own humming). Full band mixes work less well. You can also type the melody in sargam.</p>
+    <div class="grid2">
+      <label class="btn pri" for="songFile">Load recording</label>
+      <button class="btn" id="songType">Type sargam</button>
+    </div>
+    <input type="file" id="songFile" accept="audio/*,video/*" hidden>
+    <div id="songProg" class="card stack" hidden><b id="songProgLbl">Reading the recording…</b><div class="progressbar"><i id="songProgBar"></i></div></div>
+    <div class="list" id="songList"></div>
+  </div>
+  <div id="songDetail" class="stack" hidden></div>
+</section>
+
+<!-- PROGRESS -->
+<style>
+.fig{position:relative;height:200px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:3.2em 1fr 3.6em;gap:8px;align-items:center;font-size:14px}
+.bar .track{position:relative;height:16px;background:var(--card2);border-radius:99px}
+.bar .track i{position:absolute;top:0;bottom:0;border-radius:99px}
+.bar .track .c{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.kpi b{font-size:28px;font-weight:800;display:block;line-height:1.1}.kpi span{font-size:13px;color:var(--mute)}
+</style>
+<section data-view="progress">
+  <h2>Your progress</h2>
+  <div class="kpis" id="kpis"></div>
+  <div class="card stack"><div><h3>Average pitch offset</h3><small>Cents per held note. Below 0 = flat. Goal: inside the green band.</small></div><div class="fig" id="chOffset"></div></div>
+  <div class="card stack"><div><h3>Clean landings</h3><small>% of notes you hit from the start, without sliding in.</small></div><div class="fig" id="chClean"></div></div>
+  <div class="card stack"><div><h3>Ear sensitivity</h3><small>Smallest detune you can reliably hear in “Sur check”. Lower is better.</small></div><div class="fig" id="chEar"></div></div>
+  <div class="card stack"><div><h3>Offset by swara, last 14 days</h3><small>Which notes you sing flat or sharp.</small></div><div class="bars" id="swaraBars"></div></div>
+  <div class="card stack"><h3>Recent sessions</h3><div class="scroll"><table id="sessTable"></table></div></div>
+  <div class="card stack"><h3>Backup</h3><p class="s mute">Your data lives in this browser on this phone. Export a backup now and then, especially before clearing Chrome data.</p>
+    <div class="grid2"><button class="btn" id="exportBtn">Export backup</button><label class="btn" for="importFile">Import backup</label></div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden></div>
+</section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a>
+  <a href="#live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-7 4 14 3-9 2 4h5"/></svg>Live</a>
+  <a href="#drills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Drills</a>
+  <a href="#songs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Songs</a>
+  <a href="#progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</a>
+</nav>
+
+<!-- SHEET (settings, drills, ear games, sargam entry, sing-along) -->
+<style>
+.sheet{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;overflow-y:auto;padding:calc(var(--safe-t) + 12px) 16px calc(24px + var(--safe-b))}
+.sheet.on{display:block}
+.sheet .inner{max-width:620px;margin:0 auto;display:grid;gap:16px}
+.sheethead{display:flex;align-items:center;gap:10px}
+.close{width:46px;height:46px;border-radius:14px;background:var(--card2);font-size:24px;line-height:1}
+.target{display:grid;justify-items:center;gap:4px;padding:18px;background:var(--card);border-radius:22px;border:1px solid var(--line)}
+.target .big{font-size:76px;font-weight:800;line-height:1}
+.ring{width:100%;height:10px;border-radius:99px;background:var(--card2);overflow:hidden}.ring i{display:block;height:100%;background:var(--acc);width:0;transition:width .1s linear}
+.results{display:flex;flex-wrap:wrap;gap:6px}
+.res{padding:6px 10px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:700}
+.answers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.answers.seven{grid-template-columns:repeat(4,minmax(0,1fr))}
+.answers .btn{min-height:58px;font-size:18px}
+.answers .btn.right{background:var(--ok);color:#03241a}.answers .btn.wrong{background:var(--sharp);color:#2a0b02}
+.notesel{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.notesel button{min-height:46px;border-radius:12px;background:var(--card2);font-weight:700}
+.notesel button[aria-pressed=true]{background:var(--acc);color:#1a1206}
+.sing{position:relative;height:58vh;min-height:320px;background:var(--card);border-radius:22px;border:1px solid var(--line);overflow:hidden}
+.sing canvas{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="inner" id="sheetInner"></div></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
