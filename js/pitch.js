@@ -206,3 +206,68 @@ export function judgeNote(note, sa, tol, allowed = null) {
   const pc = ((semi % 12) + 12) % 12;
   return { ...note, semi, pc, oct: Math.floor(semi / 12), dev, att, endDev, verdict, label: swaraLabel(pc, Math.floor(semi / 12)) };
 }
+
+// ---------------- Key finder ----------------
+// Harmonium pitch names used in Pakistan/India: white keys "Safed", black keys "Kaali".
+const HARM = { 0: 'Safed 1', 1: 'Kaali 1', 2: 'Safed 2', 3: 'Kaali 2', 4: 'Safed 3', 5: 'Safed 4', 6: 'Kaali 3', 7: 'Safed 5', 8: 'Kaali 4', 9: 'Safed 6', 10: 'Kaali 5', 11: 'Safed 7' };
+export const harmoniumName = (midi) => HARM[((Math.round(midi) % 12) + 12) % 12];
+
+const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+function corr(a, b) {
+  const ma = a.reduce((x, y) => x + y) / a.length, mb = b.reduce((x, y) => x + y) / b.length;
+  let n = 0, da = 0, db = 0;
+  for (let i = 0; i < a.length; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
+  return n / Math.sqrt(da * db || 1);
+}
+// Home note (tonic) of what was sung, from pitch-class weights. Returns {pc, mode, conf}.
+export function detectTonic(pcw) {
+  const w = Array.from(pcw), top = Math.max(...w) || 1;
+  const res = [];
+  for (let k = 0; k < 12; k++) for (const [prof, mode] of [[MAJ, 'major'], [MIN, 'minor']]) {
+    const rolled = Array.from({ length: 12 }, (_, i) => prof[(i - k + 12) % 12]);
+    res.push({ pc: k, mode, r: corr(w, rolled) + 0.15 * (w[k] / top) });
+  }
+  res.sort((a, b) => b.r - a.r);
+  return { pc: res[0].pc, mode: res[0].mode, conf: res[0].r - res[1].r, ranked: res };
+}
+const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
+
+// voiced: array of midi floats (one per ~20 ms frame of singing).
+export function analyzeVoice(voiced) {
+  // remove octave glitches: frames > 9 semitones from a running median of 25 frames
+  const clean = [];
+  for (let i = 0; i < voiced.length; i++) {
+    const w = voiced.slice(Math.max(0, i - 12), i + 13);
+    const m = median(w);
+    if (Math.abs(voiced[i] - m) <= 9) clean.push(voiced[i]);
+  }
+  if (clean.length < 200) return null; // need ~4 s of clear singing
+  const s = Float64Array.from(clean).sort();
+  const lo = pct(s, 0.04), hi = pct(s, 0.96), tLo = pct(s, 0.25), tHi = pct(s, 0.75), med = pct(s, 0.5);
+  const pcw = new Float64Array(12);
+  for (const v of clean) pcw[((Math.round(v) % 12) + 12) % 12]++;
+  const tonic = detectTonic(pcw);
+  // Score every possible Sa. Comfortable riyaz key: the voice's centre sits between Sa and Pa,
+  // upper Sa is within reach, and the low notes reach towards mandra Pa.
+  const cands = [];
+  for (let sa = Math.floor(lo) + 1; sa <= Math.ceil(lo) + 10; sa++) {
+    let cost = Math.max(0, Math.abs(sa + 3 - med) - 1.5); // centre of the voice anywhere from Re to Pa
+    cost += 1.2 * Math.max(0, sa + 12 - (hi + 1));          // upper Sa should be reachable
+    cost += 0.6 * Math.max(0, (lo - 1) - (sa - 5));         // low end should reach near mandra Pa
+    const sameAsSong = ((sa % 12) + 12) % 12 === tonic.pc;
+    if (sameAsSong) cost -= tonic.conf > 0.05 ? 0.9 : 0.5;
+    cands.push({ sa, cost, sameAsSong });
+  }
+  cands.sort((a, b) => a.cost - b.cost);
+  const best = cands[0];
+  // the song's own home note placed in the octave nearest the recommendation
+  const songSa = tonic.pc + 12 * Math.round((best.sa - tonic.pc) / 12);
+  const mid = (tLo + tHi) / 2;
+  const voiceType = mid < 50 ? 'bass' : mid < 55 ? 'baritone' : mid < 61 ? 'tenor' : mid < 65 ? 'alto' : mid < 69 ? 'mezzo-soprano' : 'soprano';
+  return {
+    lo, hi, tLo, tHi, med, span: hi - lo, tonic, songSa,
+    best: best.sa, alts: cands.slice(1).filter((c) => Math.abs(c.sa - best.sa) <= 3).slice(0, 2).map((c) => c.sa),
+    voiceType, frames: clean.length,
+  };
+}

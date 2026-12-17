@@ -47,6 +47,16 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:36px}
 .flat{color:var(--flat)}.sharp{color:var(--sharp)}.ok{color:var(--ok)}.acc{color:var(--acc)}
 .wn{display:block;font-size:.42em;font-weight:700;color:var(--mute);line-height:1.1;margin-top:2px}
 .answers .btn .wn{font-size:13px}
+.keyban{border:2px solid var(--acc);background:var(--acc2)}
+.rbar{display:grid;gap:4px;padding-top:34px}
+.rtrack{position:relative;height:22px;border-radius:99px;background:var(--card2)}
+.rrange{position:absolute;top:0;bottom:0;border-radius:99px;background:color-mix(in srgb,var(--acc) 35%,transparent)}
+.rcore{position:absolute;top:4px;bottom:4px;border-radius:99px;background:var(--acc)}
+.mk{position:absolute;top:-30px;bottom:-4px;width:0}.mk i{position:absolute;left:-1.5px;top:24px;bottom:0;width:3px;border-radius:2px;background:var(--ink)}
+.mk em{position:absolute;top:0;transform:translateX(-50%);font-style:normal;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);padding:1px 6px;border-radius:8px;border:1px solid var(--line)}
+.mk.sa em{background:var(--acc);color:#1a1206;border-color:var(--acc)}.mk.now i{background:var(--ok);width:5px;left:-2.5px}
+.rticks{position:relative;height:16px}.rticks .tk{position:absolute;transform:translateX(-50%);font-size:11px;color:var(--mute)}
+.lg{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-1px;margin-inline-end:5px}.lg.lr{background:color-mix(in srgb,var(--acc) 35%,transparent)}.lg.lc{background:var(--acc)}
 .notemap .mrow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
 .notemap .mc{display:grid;justify-items:center;padding:7px 2px;border-radius:10px;background:var(--card2);font-size:14px;line-height:1.2}
 .notemap .mc b{font-weight:800}.notemap .mc span{color:var(--acc);font-weight:700}
@@ -91,6 +101,7 @@ nav.tabs a[aria-current=page]{color:var(--acc)}
 .insight{border-inline-start:4px solid var(--acc);padding:12px 14px;background:var(--acc2);border-radius:12px}
 </style>
 <section data-view="home">
+  <div id="keyBanner"></div>
   <div class="hero">
     <div class="streak"><b id="streakN">0</b><span><b style="font-size:18px;color:var(--ink)">day streak</b><br><small id="minsLbl">0 min practised this week</small></span></div>
     <div class="insight" id="insight">Your baseline from the Dec 6 videos is loaded. Today, work on landing Sa without sliding up into it.</div>

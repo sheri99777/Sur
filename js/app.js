@@ -1,4 +1,4 @@
-import { SWARAS, WESTERN, SHUDDHA, hzToMidi, midiToHz, midiName, swaraOf, swaraLabel, NoteTracker, judgeNote, median, std } from './pitch.js';
+import { SWARAS, WESTERN, SHUDDHA, hzToMidi, midiToHz, midiName, swaraOf, swaraLabel, NoteTracker, judgeNote, median, std, analyzeVoice, harmoniumName } from './pitch.js';
 import { audioCtx, tanpura, playNote, mic, sleep, bus } from './audio.js';
 import { db, uid } from './db.js';
 
@@ -130,8 +130,8 @@ async function saveSession(obj) {
 
 // ================= HOME =================
 const PLAN = [
-  { key: 'sa-lock', title: 'Lock your Sa', sub: 'Your flattest note in the videos · 2 min', go: () => openDrill('sa-lock') },
-  { key: 'mandra', title: 'Low notes (mandra)', sub: 'Where you sag most · 2 min', go: () => openDrill('mandra') },
+  { key: 'sa-lock', title: 'Lock your Sa', sub: 'The note everything else hangs on · 2 min', go: () => openDrill('sa-lock') },
+  { key: 'mandra', title: 'Low notes (mandra)', sub: 'Where voices tend to sag flat · 2 min', go: () => openDrill('mandra') },
   { key: 'landing', title: 'Landing drill', sub: 'Hit each note from the first instant · 3 min', go: () => openDrill('landing') },
   { key: 'intune', title: 'Ear: Sur check', sub: 'Flat, sharp or in tune? · 3 min', go: () => openEar('intune') },
   { key: 'live', title: 'Sing freely with live feedback', sub: 'A qawwali or ghazal you love · 5 min', go: () => (location.hash = '#live') },
@@ -151,14 +151,16 @@ async function renderHome() {
   const week = sess.filter((s) => s.at > Date.now() - 7 * 864e5).reduce((a, s) => a + (s.durSec || 0), 0);
   $('#minsLbl').textContent = `${Math.round(week / 60)} min practised this week`;
   $('#insight').innerHTML = esc(await insightText(sess));
-  $('#homeMap').innerHTML = mapCard(saHz(), `Your Sa is ${saName()}. So your notes are:`);
+  $('#homeMap').innerHTML = mapCard(saHz(), `Your Sa is ${saName()} (${harmoniumName(S.saMidi)} on the harmonium). So your notes are:`);
+  $('#keyBanner').innerHTML = S.keySet ? '' : `<div class="card stack keyban"><h3>Find your comfortable key</h3><p class="s">Everyone’s voice is different. Sing any song you like for 30–60 seconds and the app will choose the Sa that suits your voice. Right now it’s set to ${esc(saName())}, which may not fit you.</p><button class="btn pri big" id="keyGo">Find my key</button></div>`;
+  if ($('#keyGo')) $('#keyGo').onclick = openKeyFinder;
 }
 async function insightText(sess) {
   const base = (await db.sessions()).filter((s) => s.baseline);
   const recent = sess.filter((s) => s.notes > 4 && s.at > Date.now() - 14 * 864e5);
   if (!recent.length) {
     const b = base[0];
-    return b ? `Starting point (Dec 6 video 1): your Sa sat about ${Math.abs(Math.round(b.saDev))}¢ flat, and only ${Math.round(b.cleanPct)}% of held notes landed cleanly in tune. Today: land Sa without sliding up into it.` : 'Start with “Lock your Sa” below.';
+    return b ? `Starting point (Dec 6 video 1): your Sa sat about ${Math.abs(Math.round(b.saDev))}¢ flat, and only ${Math.round(b.cleanPct)}% of held notes landed cleanly in tune. Today: land Sa without sliding up into it.` : S.keySet ? 'Start with “Lock your Sa” below. Your stats will appear here after your first sessions.' : 'Welcome! First, find your comfortable key: sing any song you like and the app will set your Sa.';
   }
   const tot = recent.reduce((a, s) => a + s.notes, 0);
   const mean = recent.reduce((a, s) => a + (s.meanDev || 0) * s.notes, 0) / tot;
@@ -194,7 +196,7 @@ function openSettings() {
   </div>
   <div class="card stack"><h3>Your range</h3>
     <p>${midiName(S.range.lo)} to ${midiName(S.range.hi)} <span class="mute s">${S.range.measured ? '(measured)' : '(estimated from your videos)'}</span></p>
-    <button class="btn" id="rangeBtn">Find my range & best Sa</button>
+    <div class="grid2"><button class="btn pri" id="keyBtn">Find my key from a song</button><button class="btn" id="rangeBtn">Lowest / highest note test</button></div>
   </div>`);
   const sheet = $('#sheetInner');
   const upd = async () => {
@@ -211,7 +213,7 @@ function openSettings() {
     audioCtx(); playNote((+$('#octSel').value + 1) * 12 + +b.dataset.pc + S.saFine / 100, 0.8);
   }));
   ['octSel', 'fineSel', 'firstSel', 'scaleSel', 'tolSel', 'volSel', 'namesSel'].forEach((id) => ($('#' + id).oninput = upd));
-  $('#rangeBtn').onclick = rangeTest;
+  $('#rangeBtn').onclick = rangeTest; $('#keyBtn').onclick = openKeyFinder;
 }
 
 async function capturePitch(seconds, onTick) {
@@ -237,10 +239,127 @@ async function rangeTest() {
   S.range = { lo: Math.round(lo), hi: Math.round(hi), measured: true }; await saveS();
   openSheet('Your range', `<div class="card stack"><p><b>${midiName(lo)}</b> to <b>${midiName(hi)}</b> (${Math.round(hi - lo)} semitones).</p>
     <p>Suggested Sa: <b class="acc" style="font-size:24px">${midiName(sug)}</b></p>
-    <p class="s mute">This puts your lowest note at mandra Pa, a common choice for male qawwali voices. Your videos were in F♯ and B.</p>
+    <p class="s mute">This puts your lowest note at mandra Pa. For a recommendation based on how you actually sing, use “Find my key from a song”.</p>
     <div class="grid2"><button class="btn pri" id="useSa">Use ${midiName(sug)}</button><button class="btn" id="keepSa">Keep ${esc(saName())}</button></div></div>`);
-  $('#useSa').onclick = async () => { S.saMidi = sug; S.saFine = 0; await saveS(); closeSheet(); toast('Sa set to ' + midiName(sug)); };
+  $('#useSa').onclick = async () => { S.saMidi = sug; S.saFine = 0; S.keySet = true; await saveS(); closeSheet(); renderHome(); toast('Sa set to ' + midiName(sug)); };
   $('#keepSa').onclick = closeSheet;
+}
+
+
+// ================= KEY FINDER =================
+function rangeBar(r, picks) {
+  const a = Math.floor(r.lo) - 6, b = Math.ceil(r.hi) + 6, pos = (m) => ((m - a) / (b - a)) * 100;
+  let ticks = '';
+  for (let m = a; m <= b; m++) if (((m % 12) + 12) % 12 === 0) ticks += `<span class="tk" style="left:${pos(m)}%">${midiName(m)}</span>`;
+  const mk = picks.map(([m, lbl, cl]) => `<span class="mk ${cl}" style="left:${pos(m)}%"><i></i><em>${esc(lbl)}</em></span>`).join('');
+  return `<div class="rbar"><div class="rtrack"><div class="rrange" style="left:${pos(r.lo)}%;width:${pos(r.hi) - pos(r.lo)}%"></div><div class="rcore" style="left:${pos(r.tLo)}%;width:${pos(r.tHi) - pos(r.tLo)}%"></div>${mk}</div><div class="rticks">${ticks}</div></div>
+  <div class="row s mute"><span><i class="lg lr"></i>notes you reached</span><span><i class="lg lc"></i>where your voice spent most time</span></div>`;
+}
+let keyRun = 0;
+function openKeyFinder() {
+  const my = ++keyRun;
+  openSheet('Find your key', `
+    <div class="card stack">
+      <p>Pick <b>any song you know well and enjoy singing</b>: a qawwali, ghazal, naat, film song, anything. Sing it the way you naturally would, with <b>no music playing</b>, for 30–60 seconds. Include its high and low parts if you can.</p>
+      <label class="stack s">Which song? (optional)<input type="text" id="kfSong" placeholder="e.g. Tajdar-e-Haram"></label>
+      <button class="btn pri big" id="kfLive">🎤 Start singing</button>
+      <label class="btn ghost" for="kfFile">Use a recording instead</label>
+      <input type="file" id="kfFile" accept="audio/*,video/*" hidden>
+      <p class="s mute">A recording works best with just the voice. If it has music in it, the result may be off.</p>
+    </div>
+    <div id="kfBody"></div>`, () => { keyRun++; mic.stop(); });
+  $('#kfLive').onclick = () => keyLive(my);
+  $('#kfFile').onchange = (e) => keyFromFile(e, my);
+}
+async function keyLive(my) {
+  const song = $('#kfSong').value.trim();
+  audioCtx(); if (tanpura.on) { tanpura.stop(); setDrone(); }
+  if (!(await startMic())) return;
+  const box = $('#sheetInner');
+  box.innerHTML = `<div class="sheethead"><h2 class="grow">Sing${song ? ': ' + esc(song) : ' your song'}</h2><button class="close" id="sheetX" aria-label="Close">×</button></div>
+    <div class="target"><div class="s mute" id="kfState">Start singing whenever you’re ready</div><div class="big" id="kfNote">♪</div><div class="cents" id="kfTime">0 s of singing</div><div class="ring"><i id="kfRing"></i></div></div>
+    <div class="card stack"><p class="s mute" style="margin:0">Range so far</p><div class="rbar"><div class="rtrack" id="kfTrack"><div class="rrange" id="kfRange"></div><span class="mk now" id="kfNow"><i></i></span></div></div><p class="s" id="kfLoHi">–</p></div>
+    <div class="grid2"><button class="btn" id="kfCancel">Cancel</button><button class="btn pri" id="kfDone" disabled>Finish</button></div>
+    <p class="s mute">Sing for at least 20 seconds. It stops by itself after 90.</p>`;
+  $('#sheetX').onclick = closeSheet; $('#kfCancel').onclick = closeSheet;
+  const frames = []; let lo = 99, hi = 0; const A = 36, B = 84;
+  const t0 = performance.now();
+  await new Promise((res) => {
+    const finish = () => { off(); res(); };
+    $('#kfDone').onclick = finish;
+    const off = mic.on((f) => {
+      if (my !== keyRun) return finish();
+      if (f.voiced) {
+        frames.push(f.midi);
+        $('#kfNote').innerHTML = `${wName(f.midi)}<small class="wn">${harmoniumName(f.midi)}</small>`;
+        if (frames.length > 25) { const recent = frames.slice(-25).sort((x, y) => x - y)[12]; lo = Math.min(lo, recent); hi = Math.max(hi, recent); }
+        $('#kfNow').style.left = clamp(((f.midi - A) / (B - A)) * 100, 0, 100) + '%';
+        if (hi > lo) { $('#kfRange').style.cssText = `left:${((lo - A) / (B - A)) * 100}%;width:${((hi - lo) / (B - A)) * 100}%`; $('#kfLoHi').textContent = `${midiName(lo)} to ${midiName(hi)}`; }
+      }
+      const secs = frames.length / 50;
+      $('#kfTime').textContent = `${Math.round(secs)} s of singing`;
+      $('#kfRing').style.width = Math.min(100, (secs / 30) * 100) + '%';
+      $('#kfDone').disabled = secs < 20;
+      if (secs >= 20) $('#kfState').textContent = 'Great: tap Finish when the song is done';
+      if (secs >= 90 || (performance.now() - t0) / 1000 > 240) finish();
+    });
+  });
+  mic.stop();
+  if (my !== keyRun) return;
+  showKeyResult(frames, song, Math.round((performance.now() - t0) / 1000), my);
+}
+async function keyFromFile(e, my) {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  const song = $('#kfSong').value.trim() || file.name.replace(/\.[^.]+$/, '').slice(0, 60);
+  $('#kfBody').innerHTML = `<div class="card stack"><b id="kfPl">Reading the recording…</b><div class="progressbar"><i id="kfPb"></i></div></div>`;
+  try {
+    const res = await extractFromFile(file, (msg, frac) => { if ($('#kfPl')) { $('#kfPl').textContent = msg; $('#kfPb').style.width = frac * 100 + '%'; } });
+    if (my !== keyRun) return;
+    const frames = []; for (const v of res.contour) if (v >= 0) frames.push(v / 100 + res.offset);
+    showKeyResult(frames, song, Math.round(res.duration), my);
+  } catch (err) { $('#kfBody').innerHTML = `<p class="sharp">${esc(err.message || 'Couldn’t read that file.')}</p>`; }
+}
+async function showKeyResult(frames, song, secs, my) {
+  const r = analyzeVoice(frames);
+  const box = $('#sheetInner');
+  const head = `<div class="sheethead"><h2 class="grow">Your key</h2><button class="close" id="sheetX" aria-label="Close">×</button></div>`;
+  if (!r) {
+    box.innerHTML = head + `<div class="card stack"><p>I couldn’t hear enough clear singing to judge. Try again closer to the phone, in a quiet room, for at least 20 seconds.</p><button class="btn pri" id="kfAgain">Try again</button></div>`;
+    $('#sheetX').onclick = closeSheet; $('#kfAgain').onclick = openKeyFinder; return;
+  }
+  let pick = r.best;
+  const NM = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const songLine = r.tonic.conf < 0.06 ? `The home note of what you sang wasn’t clear, so this is based on your range.`
+    : ((r.best - r.tonic.pc) % 12 + 12) % 12 === 0 ? `You sang ${song ? `“${esc(song)}”` : 'your song'} with its home note on <b>${NM[r.tonic.pc]}</b>, the same as this recommendation. That’s your natural key.`
+    : `You sang ${song ? `“${esc(song)}”` : 'your song'} with its home note on <b>${NM[r.tonic.pc]}</b> (${r.tonic.mode} feel). For riyaz, <b>${NM[((r.best % 12) + 12) % 12]}</b> centres your voice better; you can still sing this song in ${NM[r.tonic.pc]}.`;
+  const draw = () => {
+    box.innerHTML = head + `
+      <div class="target"><div class="s mute">Your comfortable Sa</div><div class="big">${midiName(pick)}</div><div class="cents">${harmoniumName(pick)} on the harmonium</div></div>
+      <div class="card stack">
+        ${rangeBar(r, [[pick, 'Sa', 'sa'], [pick - 5, '·Pa', ''], [pick + 12, 'Sa·', '']])}
+        <p>Your voice moved between <b>${midiName(r.lo)}</b> and <b>${midiName(r.hi)}</b>, and spent most of its time between <b>${midiName(r.tLo)}</b> and <b>${midiName(r.tHi)}</b>. With Sa on ${midiName(pick)}, that sits in your middle octave, from about Sa to Pa, and upper Sa (${midiName(pick + 12)}) ${pick + 12 <= r.hi + 1 ? 'within reach' : pick + 12 <= r.hi + 3 ? 'just above the highest note of this song: a good stretch goal for practice' : 'well above what you sang, so pick a lower Sa below if this feels high'}.</p>
+        <p>${songLine}</p>
+        <p class="s mute">Your voice sits roughly in the <b>${r.voiceType}</b> range. That’s a rough guide from one song, not a full voice test.</p>
+        ${r.span < 9 ? `<p class="s sharp">You stayed within a small range (${Math.round(r.span)} semitones), so this is approximate. A song with higher and lower parts gives a better answer.</p>` : ''}
+      </div>
+      <div class="card stack"><h3>Also comfortable</h3><p class="s mute">Lower Sa = more relaxed and fuller; higher Sa = brighter, more of your upper range.</p>
+        <div class="row">${[r.best, ...r.alts].sort((a, b) => a - b).map((m) => `<button class="btn ${m === pick ? 'pri' : 'ghost'}" data-pick="${m}">${midiName(m)} <span class="s">${harmoniumName(m)}</span></button>`).join('')}</div>
+        <button class="btn ghost" id="kfHear">▶ Hear Sa with tanpura</button></div>
+      <button class="btn pri big" id="kfUse">Use Sa = ${midiName(pick)}</button>
+      <button class="btn ghost" id="kfAgain">Try another song</button>`;
+    $('#sheetX').onclick = closeSheet;
+    box.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => { pick = +b.dataset.pick; draw(); }));
+    $('#kfHear').onclick = () => { audioCtx(); tanpura.setSa(pick); if (!tanpura.on) { tanpura.start(); setDrone(); } playNote(pick, 1.2); };
+    $('#kfAgain').onclick = openKeyFinder;
+    $('#kfUse').onclick = async () => {
+      S.saMidi = pick; S.saFine = 0; S.keySet = true;
+      S.range = { lo: Math.round(r.lo), hi: Math.round(r.hi), measured: true };
+      await saveS();
+      await saveSession({ type: 'key', key: 'key', name: 'Key finder' + (song ? `: ${song}` : ''), durSec: secs, chosenSa: pick, recommended: r.best, range: [r.lo, r.hi], core: [r.tLo, r.tHi], songTonic: r.tonic.pc, voiceType: r.voiceType });
+      closeSheet(); renderHome(); toast(`Sa set to ${midiName(pick)} (${harmoniumName(pick)})`);
+    };
+  };
+  draw();
 }
 
 // ================= LIVE COACH =================
@@ -588,25 +707,30 @@ async function renderSongList() {
     : '<p class="mute s">No songs yet.</p>';
   document.querySelectorAll('[data-song]').forEach((b) => (b.onclick = async () => openSong((await db.songs()).find((x) => x.id === b.dataset.song))));
 }
+async function extractFromFile(file, onProg) {
+  if (file.size > 200e6) throw new Error('That file is very large. Trim it to the part you need first.');
+  onProg('Reading the recording…', 0.05);
+  const buf = await file.arrayBuffer();
+  onProg('Decoding audio…', 0.15);
+  let audio;
+  try { audio = await audioCtx().decodeAudioData(buf); } catch { throw new Error('Couldn’t read that file. Try an MP3, M4A, WAV or a phone video.'); }
+  const sr = 22050; const off = new OfflineAudioContext(1, Math.ceil(audio.duration * sr), sr);
+  const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+  const samples = (await off.startRendering()).getChannelData(0);
+  onProg('Finding the notes…', 0.2);
+  return new Promise((ok, bad) => {
+    const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    w.onmessage = (m) => { if (m.data.progress != null) onProg('Finding the notes…', 0.2 + m.data.progress * 0.78); if (m.data.done) { w.terminate(); ok(m.data); } };
+    w.onerror = (e) => { w.terminate(); bad(new Error('Analysis failed on this file.')); };
+    w.postMessage({ samples, sr }, [samples.buffer]);
+  });
+}
 $('#songFile').onchange = async (ev) => {
   const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
   if (file.size > 200e6) { toast('That file is very large. Trim it to the part you want to learn first.'); return; }
-  const prog = $('#songProg'); prog.hidden = false; $('#songProgLbl').textContent = 'Reading the recording…'; $('#songProgBar').style.width = '5%';
+  const prog = $('#songProg'); prog.hidden = false;
   try {
-    const buf = await file.arrayBuffer();
-    $('#songProgLbl').textContent = 'Decoding audio…'; $('#songProgBar').style.width = '15%';
-    const audio = await audioCtx().decodeAudioData(buf);
-    const sr = 22050; const off = new OfflineAudioContext(1, Math.ceil(audio.duration * sr), sr);
-    const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
-    const rendered = await off.startRendering();
-    const samples = rendered.getChannelData(0);
-    $('#songProgLbl').textContent = 'Finding the notes…';
-    const res = await new Promise((ok, bad) => {
-      const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      w.onmessage = (m) => { if (m.data.progress != null) $('#songProgBar').style.width = 20 + m.data.progress * 78 + '%'; if (m.data.done) { w.terminate(); ok(m.data); } };
-      w.onerror = (e) => { w.terminate(); bad(e); };
-      w.postMessage({ samples, sr }, [samples.buffer]);
-    });
+    const res = await extractFromFile(file, (msg, frac) => { $('#songProgLbl').textContent = msg; $('#songProgBar').style.width = frac * 100 + '%'; });
     if (res.notes.length < 3) throw new Error('No clear melody found. Try a recording with a single voice or instrument.');
     const song = { id: uid(), title: file.name.replace(/\.[^.]+$/, '').slice(0, 60), source: 'audio', created: Date.now(), updated: Date.now(), notes: res.notes, contour: res.contour, offset: res.offset, tonicPc: res.tonicPc, duration: res.duration, shift: 0, best: null };
     await db.saveSong(song); prog.hidden = true; openSong(song);
@@ -947,7 +1071,7 @@ async function seedBaseline() {
 (async function init() {
   S = { ...S, ...(await db.get('settings', {})) };
   applyS();
-  await seedBaseline();
+  // (Sheri's Dec 6 baseline was seeded on his own devices in the first version; new devices start clean.)
   window.addEventListener('hashchange', route);
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
