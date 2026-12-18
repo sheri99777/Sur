@@ -100,6 +100,7 @@ function route() {
   document.querySelectorAll('section[data-view]').forEach((s) => s.classList.toggle('on', s.dataset.view === v));
   document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (v !== 'live' && live.running) stopLive();
+  if (v !== 'home' && kc()?.dataset.busy) { keyRun++; mic.stop(); delete kc().dataset.busy; }
   if (v === 'home') renderHome();
   if (v === 'drills') renderDrills();
   if (v === 'songs') renderSongList();
@@ -152,8 +153,7 @@ async function renderHome() {
   $('#minsLbl').textContent = `${Math.round(week / 60)} min practised this week`;
   $('#insight').innerHTML = esc(await insightText(sess));
   $('#homeMap').innerHTML = mapCard(saHz(), `Your Sa is ${saName()} (${harmoniumName(S.saMidi)} on the harmonium). So your notes are:`);
-  $('#keyBanner').innerHTML = S.keySet ? '' : `<div class="card stack keyban"><h3>Find your comfortable key</h3><p class="s">Everyone’s voice is different. Sing any song you like for 30–60 seconds and the app will choose the Sa that suits your voice. Right now it’s set to ${esc(saName())}, which may not fit you.</p><button class="btn pri big" id="keyGo">Find my key</button></div>`;
-  if ($('#keyGo')) $('#keyGo').onclick = openKeyFinder;
+  renderKeyCard();
 }
 async function insightText(sess) {
   const base = (await db.sessions()).filter((s) => s.baseline);
@@ -181,11 +181,14 @@ function openSettings() {
   const pc = ((S.saMidi % 12) + 12) % 12, oct = Math.floor(S.saMidi / 12) - 1;
   openSheet('Sa & settings', `
   <div class="card stack"><h3>Your Sa (key)</h3>
+    <p class="s ${S.keySource === 'detected' ? 'ok' : 'mute'}">${S.keySource === 'detected' ? `Set by key detection${S.keyInfo?.song ? ` from “${esc(S.keyInfo.song)}”` : ''}.` : S.keySet ? 'Set by hand.' : 'Not detected yet.'} <button class="btn ghost" id="keyBtn" style="min-height:36px;padding:0 10px">${S.keySet ? 'Check again' : 'Find my key'}</button></p>
+    <details ${S.keySource === 'detected' ? '' : 'open'}><summary class="s" style="min-height:36px;cursor:pointer">Change the key by hand</summary><div class="stack" style="margin-top:8px">
     <div class="notesel" id="pcSel">${WESTERN.map((n, i) => `<button aria-pressed="${i === pc}" data-pc="${i}">${n}</button>`).join('')}</div>
     <div class="grid2"><label class="stack s">Octave<select id="octSel">${[2, 3, 4].map((o) => `<option ${o === oct ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
     <label class="stack s">Tanpura first string<select id="firstSel">${['Pa', 'Ma', 'Ni'].map((o) => `<option ${o === S.first ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div>
     <label class="stack s">Fine tune: <b id="fineLbl">${fmtC(S.saFine)}</b><input type="range" id="fineSel" min="-50" max="50" step="1" value="${S.saFine}"></label>
     <p class="s mute">Fine tune lets you match a harmonium or guitar that isn’t at standard pitch.</p>
+    </div></details>
     <div id="setMap">${mapCard(saHz(), 'With this Sa, your notes are:')}</div>
   </div>
   <div class="card stack"><h3>Feedback</h3>
@@ -196,12 +199,14 @@ function openSettings() {
   </div>
   <div class="card stack"><h3>Your range</h3>
     <p>${midiName(S.range.lo)} to ${midiName(S.range.hi)} <span class="mute s">${S.range.measured ? '(measured)' : '(estimated from your videos)'}</span></p>
-    <div class="grid2"><button class="btn pri" id="keyBtn">Find my key from a song</button><button class="btn" id="rangeBtn">Lowest / highest note test</button></div>
+    <button class="btn" id="rangeBtn">Lowest / highest note test</button>
   </div>`);
   const sheet = $('#sheetInner');
-  const upd = async () => {
+  const upd = async (e) => {
     const p = +sheet.querySelector('#pcSel [aria-pressed=true]').dataset.pc;
-    S.saMidi = (+$('#octSel').value + 1) * 12 + p;
+    const nm2 = (+$('#octSel').value + 1) * 12 + p;
+    if (nm2 !== S.saMidi || (e && e.target && e.target.id === 'fineSel')) { S.keySource = 'manual'; S.keySet = true; }
+    S.saMidi = nm2;
     S.saFine = +$('#fineSel').value; S.first = $('#firstSel').value; S.scale = $('#scaleSel').value;
     S.tol = +$('#tolSel').value; S.vol = +$('#volSel').value; S.names = $('#namesSel').value;
     $('#fineLbl').textContent = fmtC(S.saFine);
@@ -209,7 +214,7 @@ function openSettings() {
     await saveS();
   };
   sheet.querySelectorAll('#pcSel button').forEach((b) => (b.onclick = () => {
-    sheet.querySelectorAll('#pcSel button').forEach((x) => x.setAttribute('aria-pressed', x === b)); upd();
+    sheet.querySelectorAll('#pcSel button').forEach((x) => x.setAttribute('aria-pressed', x === b)); upd({ target: b });
     audioCtx(); playNote((+$('#octSel').value + 1) * 12 + +b.dataset.pc + S.saFine / 100, 0.8);
   }));
   ['octSel', 'fineSel', 'firstSel', 'scaleSel', 'tolSel', 'volSel', 'namesSel'].forEach((id) => ($('#' + id).oninput = upd));
@@ -241,12 +246,13 @@ async function rangeTest() {
     <p>Suggested Sa: <b class="acc" style="font-size:24px">${midiName(sug)}</b></p>
     <p class="s mute">This puts your lowest note at mandra Pa. For a recommendation based on how you actually sing, use “Find my key from a song”.</p>
     <div class="grid2"><button class="btn pri" id="useSa">Use ${midiName(sug)}</button><button class="btn" id="keepSa">Keep ${esc(saName())}</button></div></div>`);
-  $('#useSa').onclick = async () => { S.saMidi = sug; S.saFine = 0; S.keySet = true; await saveS(); closeSheet(); renderHome(); toast('Sa set to ' + midiName(sug)); };
+  $('#useSa').onclick = async () => { S.saMidi = sug; S.saFine = 0; S.keySet = true; S.keySource = 'manual'; await saveS(); closeSheet(); renderHome(); toast('Sa set to ' + midiName(sug)); };
   $('#keepSa').onclick = closeSheet;
 }
 
 
-// ================= KEY FINDER =================
+// ================= KEY FINDER (lives on the Today screen) =================
+const NM = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 function rangeBar(r, picks) {
   const a = Math.floor(r.lo) - 6, b = Math.ceil(r.hi) + 6, pos = (m) => ((m - a) / (b - a)) * 100;
   let ticks = '';
@@ -256,39 +262,86 @@ function rangeBar(r, picks) {
   <div class="row s mute"><span><i class="lg lr"></i>notes you reached</span><span><i class="lg lc"></i>where your voice spent most time</span></div>`;
 }
 let keyRun = 0;
-function openKeyFinder() {
-  const my = ++keyRun;
-  openSheet('Find your key', `
-    <div class="card stack">
-      <p>Pick <b>any song you know well and enjoy singing</b>: a qawwali, ghazal, naat, film song, anything. Sing it the way you naturally would, with <b>no music playing</b>, for 30–60 seconds. Include its high and low parts if you can.</p>
-      <label class="stack s">Which song? (optional)<input type="text" id="kfSong" placeholder="e.g. Tajdar-e-Haram"></label>
-      <button class="btn pri big" id="kfLive">🎤 Start singing</button>
-      <label class="btn ghost" for="kfFile">Use a recording instead</label>
-      <input type="file" id="kfFile" accept="audio/*,video/*" hidden>
-      <p class="s mute">A recording works best with just the voice. If it has music in it, the result may be off.</p>
-    </div>
-    <div id="kfBody"></div>`, () => { keyRun++; mic.stop(); });
+const kc = () => $('#keyCard');
+// Apply a Sa as the key for the whole app (tanpura, drills, live, ear training).
+async function applyKey(sa, info) {
+  S.saMidi = sa; S.saFine = 0; S.keySet = true; S.keySource = 'detected';
+  if (info) { S.keyInfo = info; S.range = { lo: Math.round(info.lo), hi: Math.round(info.hi), measured: true }; }
+  S.keyInfo && (S.keyInfo.chosen = sa);
+  await saveS();
+  if (tanpura.on) tanpura.setSa(saHz());
+}
+// The card at the top of the Today screen.
+function renderKeyCard() {
+  const box = kc(); if (!box) return;
+  if (keyRun && box.dataset.busy) return; // a check is in progress
+  const k = S.keyInfo;
+  if (S.keySet && k) {
+    const when = new Date(k.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    box.innerHTML = `
+      <div class="keyhead"><div><span class="s mute">Your key</span><div class="keybig">Sa = ${midiName(S.saMidi)}</div>
+        <div class="s"><b>${harmoniumName(S.saMidi)}</b> on the harmonium · ${esc(k.voiceType)} range</div></div>
+        <button class="btn ghost" id="kcHear" aria-label="Hear your Sa">▶ Hear</button></div>
+      ${rangeBar(k, [[S.saMidi, 'Sa', 'sa'], [S.saMidi + 12, 'Sa·', '']])}
+      <p class="s mute">${S.keySource === 'manual' ? `You changed the key by hand. Detected key was ${midiName(k.best)}.` : `Found ${when} from ${k.song ? `“${esc(k.song)}”` : 'your singing'}.`} All drills, the tanpura, live feedback and ear training use this key.</p>
+      <div class="grid2"><button class="btn" id="kcAgain">Check my key again</button>${S.keySource === 'manual' ? `<button class="btn" id="kcBack">Go back to ${midiName(k.best)}</button>` : `<button class="btn ghost" id="kcAlt">Lower / higher</button>`}</div>
+      <div id="kcAlts"></div>`;
+    $('#kcHear').onclick = () => { audioCtx(); tanpura.setSa(saHz()); if (!tanpura.on) { tanpura.start(); setDrone(); } playNote(saHz(), 1.2); };
+    $('#kcAgain').onclick = keyIntro;
+    if ($('#kcBack')) $('#kcBack').onclick = async () => { await applyKey(k.best); renderHome(); };
+    if ($('#kcAlt')) $('#kcAlt').onclick = () => altPicker(k);
+  } else if (S.keySet) { // key chosen earlier without a stored detection
+    box.innerHTML = `<div class="keyhead"><div><span class="s mute">Your key</span><div class="keybig">Sa = ${midiName(S.saMidi)}</div><div class="s"><b>${harmoniumName(S.saMidi)}</b> on the harmonium</div></div></div>
+      <p class="s mute">All drills, the tanpura, live feedback and ear training use this key. Sing a song to let the app confirm it fits your voice.</p>
+      <button class="btn pri" id="kcAgain">Find my key from a song</button>`;
+    $('#kcAgain').onclick = keyIntro;
+  } else keyIntro();
+}
+function altPicker(k) {
+  const opts = [...new Set([k.best, ...(k.alts || []), S.saMidi])].sort((a, b) => a - b);
+  $('#kcAlts').innerHTML = `<p class="s mute">Lower Sa = more relaxed and fuller. Higher Sa = brighter, more upper range.</p>
+    <div class="row">${opts.map((m) => `<button class="btn ${m === S.saMidi ? 'pri' : 'ghost'}" data-alt="${m}">${midiName(m)}${m === k.best ? ' ★' : ''}</button>`).join('')}</div>`;
+  kc().querySelectorAll('[data-alt]').forEach((b) => (b.onclick = async () => { await applyKey(+b.dataset.alt); renderHome(); toast(`Key set to Sa = ${midiName(+b.dataset.alt)}`); }));
+}
+function keyIntro() {
+  keyRun++; mic.stop(); const box = kc(); delete box.dataset.busy;
+  box.innerHTML = `
+    <h2>${S.keySet ? 'Check your key again' : 'Find your key'}</h2>
+    <p class="s">Sing <b>any song you know well and enjoy</b>, the way you naturally sing it, with <b>no music playing</b>, for 30–60 seconds. The app listens and sets the key for all your practice.</p>
+    <label class="stack s">Which song? (optional)<input type="text" id="kfSong" placeholder="e.g. Tajdar-e-Haram"></label>
+    <button class="btn pri big" id="kfLive">🎤 Start singing</button>
+    ${S.keySet ? '<div class="grid2"><label class="btn ghost" for="kfFile">Use a recording</label><button class="btn ghost" id="kfCancel">Cancel</button></div>' : '<label class="btn ghost" for="kfFile">Use a recording instead</label>'}
+    <input type="file" id="kfFile" accept="audio/*,video/*" hidden>
+    <div id="kfBody"></div>`;
+  const my = keyRun;
   $('#kfLive').onclick = () => keyLive(my);
   $('#kfFile').onchange = (e) => keyFromFile(e, my);
+  if ($('#kfCancel')) $('#kfCancel').onclick = () => { keyRun++; renderKeyCard(); };
+}
+function openKeyFinder() { // from settings or elsewhere: jump to the Today card
+  if ($('#sheet').classList.contains('on')) closeSheet();
+  if (location.hash !== '#home') location.hash = '#home';
+  setTimeout(() => { keyIntro(); kc().scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
 }
 async function keyLive(my) {
   const song = $('#kfSong').value.trim();
   audioCtx(); if (tanpura.on) { tanpura.stop(); setDrone(); }
   if (!(await startMic())) return;
-  const box = $('#sheetInner');
-  box.innerHTML = `<div class="sheethead"><h2 class="grow">Sing${song ? ': ' + esc(song) : ' your song'}</h2><button class="close" id="sheetX" aria-label="Close">×</button></div>
+  const box = kc(); box.dataset.busy = '1';
+  box.innerHTML = `<h2>Sing${song ? ': ' + esc(song) : ' your song'}</h2>
     <div class="target"><div class="s mute" id="kfState">Start singing whenever you’re ready</div><div class="big" id="kfNote">♪</div><div class="cents" id="kfTime">0 s of singing</div><div class="ring"><i id="kfRing"></i></div></div>
-    <div class="card stack"><p class="s mute" style="margin:0">Range so far</p><div class="rbar"><div class="rtrack" id="kfTrack"><div class="rrange" id="kfRange"></div><span class="mk now" id="kfNow"><i></i></span></div></div><p class="s" id="kfLoHi">–</p></div>
+    <div><p class="s mute" style="margin:0">Range so far</p><div class="rbar"><div class="rtrack"><div class="rrange" id="kfRange"></div><span class="mk now" id="kfNow"><i></i></span></div></div><p class="s" id="kfLoHi">–</p></div>
     <div class="grid2"><button class="btn" id="kfCancel">Cancel</button><button class="btn pri" id="kfDone" disabled>Finish</button></div>
     <p class="s mute">Sing for at least 20 seconds. It stops by itself after 90.</p>`;
-  $('#sheetX').onclick = closeSheet; $('#kfCancel').onclick = closeSheet;
+  $('#kfCancel').onclick = () => { keyRun++; mic.stop(); renderKeyCard(); };
   const frames = []; let lo = 99, hi = 0; const A = 36, B = 84;
   const t0 = performance.now();
   await new Promise((res) => {
+    let off = () => {};
     const finish = () => { off(); res(); };
     $('#kfDone').onclick = finish;
-    const off = mic.on((f) => {
-      if (my !== keyRun) return finish();
+    off = mic.on((f) => {
+      if (my !== keyRun || !$('#kfTime')) return finish();
       if (f.voiced) {
         frames.push(f.midi);
         $('#kfNote').innerHTML = `${wName(f.midi)}<small class="wn">${harmoniumName(f.midi)}</small>`;
@@ -306,60 +359,48 @@ async function keyLive(my) {
   });
   mic.stop();
   if (my !== keyRun) return;
-  showKeyResult(frames, song, Math.round((performance.now() - t0) / 1000), my);
+  showKeyResult(frames, song, Math.round((performance.now() - t0) / 1000));
 }
 async function keyFromFile(e, my) {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   const song = $('#kfSong').value.trim() || file.name.replace(/\.[^.]+$/, '').slice(0, 60);
-  $('#kfBody').innerHTML = `<div class="card stack"><b id="kfPl">Reading the recording…</b><div class="progressbar"><i id="kfPb"></i></div></div>`;
+  kc().dataset.busy = '1';
+  $('#kfBody').innerHTML = `<div class="stack"><b id="kfPl">Reading the recording…</b><div class="progressbar"><i id="kfPb"></i></div></div>`;
   try {
     const res = await extractFromFile(file, (msg, frac) => { if ($('#kfPl')) { $('#kfPl').textContent = msg; $('#kfPb').style.width = frac * 100 + '%'; } });
     if (my !== keyRun) return;
     const frames = []; for (const v of res.contour) if (v >= 0) frames.push(v / 100 + res.offset);
-    showKeyResult(frames, song, Math.round(res.duration), my);
-  } catch (err) { $('#kfBody').innerHTML = `<p class="sharp">${esc(err.message || 'Couldn’t read that file.')}</p>`; }
+    showKeyResult(frames, song, Math.round(res.duration));
+  } catch (err) { delete kc().dataset.busy; $('#kfBody').innerHTML = `<p class="sharp">${esc(err.message || 'Couldn’t read that file.')}</p>`; }
 }
-async function showKeyResult(frames, song, secs, my) {
-  const r = analyzeVoice(frames);
-  const box = $('#sheetInner');
-  const head = `<div class="sheethead"><h2 class="grow">Your key</h2><button class="close" id="sheetX" aria-label="Close">×</button></div>`;
+async function showKeyResult(frames, song, secs) {
+  const r = analyzeVoice(frames); const box = kc(); delete box.dataset.busy;
   if (!r) {
-    box.innerHTML = head + `<div class="card stack"><p>I couldn’t hear enough clear singing to judge. Try again closer to the phone, in a quiet room, for at least 20 seconds.</p><button class="btn pri" id="kfAgain">Try again</button></div>`;
-    $('#sheetX').onclick = closeSheet; $('#kfAgain').onclick = openKeyFinder; return;
+    box.innerHTML = `<h2>Couldn’t hear enough</h2><p>I need at least 20 seconds of clear singing. Try again closer to the phone, in a quiet room.</p><button class="btn pri" id="kfAgain">Try again</button>`;
+    $('#kfAgain').onclick = keyIntro; return;
   }
-  let pick = r.best;
-  const NM = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const prev = S.keySet ? S.saMidi : null;
+  const info = { at: Date.now(), song, lo: r.lo, hi: r.hi, tLo: r.tLo, tHi: r.tHi, best: r.best, alts: r.alts, voiceType: r.voiceType, tonicPc: r.tonic.pc, tonicConf: r.tonic.conf, span: r.span };
+  await applyKey(r.best, info); // detection sets the key for the whole app
+  await saveSession({ type: 'key', key: 'key', name: 'Key check' + (song ? `: ${song}` : ''), durSec: secs, chosenSa: r.best, recommended: r.best, range: [r.lo, r.hi], core: [r.tLo, r.tHi], songTonic: r.tonic.pc, voiceType: r.voiceType });
   const songLine = r.tonic.conf < 0.06 ? `The home note of what you sang wasn’t clear, so this is based on your range.`
-    : ((r.best - r.tonic.pc) % 12 + 12) % 12 === 0 ? `You sang ${song ? `“${esc(song)}”` : 'your song'} with its home note on <b>${NM[r.tonic.pc]}</b>, the same as this recommendation. That’s your natural key.`
-    : `You sang ${song ? `“${esc(song)}”` : 'your song'} with its home note on <b>${NM[r.tonic.pc]}</b> (${r.tonic.mode} feel). For riyaz, <b>${NM[((r.best % 12) + 12) % 12]}</b> centres your voice better; you can still sing this song in ${NM[r.tonic.pc]}.`;
-  const draw = () => {
-    box.innerHTML = head + `
-      <div class="target"><div class="s mute">Your comfortable Sa</div><div class="big">${midiName(pick)}</div><div class="cents">${harmoniumName(pick)} on the harmonium</div></div>
-      <div class="card stack">
-        ${rangeBar(r, [[pick, 'Sa', 'sa'], [pick - 5, '·Pa', ''], [pick + 12, 'Sa·', '']])}
-        <p>Your voice moved between <b>${midiName(r.lo)}</b> and <b>${midiName(r.hi)}</b>, and spent most of its time between <b>${midiName(r.tLo)}</b> and <b>${midiName(r.tHi)}</b>. With Sa on ${midiName(pick)}, that sits in your middle octave, from about Sa to Pa, and upper Sa (${midiName(pick + 12)}) ${pick + 12 <= r.hi + 1 ? 'within reach' : pick + 12 <= r.hi + 3 ? 'just above the highest note of this song: a good stretch goal for practice' : 'well above what you sang, so pick a lower Sa below if this feels high'}.</p>
-        <p>${songLine}</p>
-        <p class="s mute">Your voice sits roughly in the <b>${r.voiceType}</b> range. That’s a rough guide from one song, not a full voice test.</p>
-        ${r.span < 9 ? `<p class="s sharp">You stayed within a small range (${Math.round(r.span)} semitones), so this is approximate. A song with higher and lower parts gives a better answer.</p>` : ''}
-      </div>
-      <div class="card stack"><h3>Also comfortable</h3><p class="s mute">Lower Sa = more relaxed and fuller; higher Sa = brighter, more of your upper range.</p>
-        <div class="row">${[r.best, ...r.alts].sort((a, b) => a - b).map((m) => `<button class="btn ${m === pick ? 'pri' : 'ghost'}" data-pick="${m}">${midiName(m)} <span class="s">${harmoniumName(m)}</span></button>`).join('')}</div>
-        <button class="btn ghost" id="kfHear">▶ Hear Sa with tanpura</button></div>
-      <button class="btn pri big" id="kfUse">Use Sa = ${midiName(pick)}</button>
-      <button class="btn ghost" id="kfAgain">Try another song</button>`;
-    $('#sheetX').onclick = closeSheet;
-    box.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => { pick = +b.dataset.pick; draw(); }));
-    $('#kfHear').onclick = () => { audioCtx(); tanpura.setSa(pick); if (!tanpura.on) { tanpura.start(); setDrone(); } playNote(pick, 1.2); };
-    $('#kfAgain').onclick = openKeyFinder;
-    $('#kfUse').onclick = async () => {
-      S.saMidi = pick; S.saFine = 0; S.keySet = true;
-      S.range = { lo: Math.round(r.lo), hi: Math.round(r.hi), measured: true };
-      await saveS();
-      await saveSession({ type: 'key', key: 'key', name: 'Key finder' + (song ? `: ${song}` : ''), durSec: secs, chosenSa: pick, recommended: r.best, range: [r.lo, r.hi], core: [r.tLo, r.tHi], songTonic: r.tonic.pc, voiceType: r.voiceType });
-      closeSheet(); renderHome(); toast(`Sa set to ${midiName(pick)} (${harmoniumName(pick)})`);
-    };
-  };
-  draw();
+    : ((r.best - r.tonic.pc) % 12 + 12) % 12 === 0 ? `You sang ${song ? `“${esc(song)}”` : 'your song'} with its home note on <b>${NM[r.tonic.pc]}</b>, the same as your key: that’s your natural key.`
+    : `You sang ${song ? `“${esc(song)}”` : 'your song'} with its home note on <b>${NM[r.tonic.pc]}</b>. For practice, <b>${NM[((r.best % 12) + 12) % 12]}</b> centres your voice better; you can still sing that song in ${NM[r.tonic.pc]}.`;
+  box.innerHTML = `
+    <div class="keyhead"><div><span class="s mute">${prev != null && prev !== r.best ? `Key changed from ${midiName(prev)} to` : 'Your key is set to'}</span><div class="keybig">Sa = ${midiName(r.best)}</div>
+      <div class="s"><b>${harmoniumName(r.best)}</b> on the harmonium · ${esc(r.voiceType)} range</div></div>
+      <button class="btn ghost" id="kcHear">▶ Hear</button></div>
+    ${rangeBar(r, [[r.best, 'Sa', 'sa'], [r.best - 5, '·Pa', ''], [r.best + 12, 'Sa·', '']])}
+    <p>Your voice moved between <b>${midiName(r.lo)}</b> and <b>${midiName(r.hi)}</b> and spent most of its time between <b>${midiName(r.tLo)}</b> and <b>${midiName(r.tHi)}</b>. With Sa on ${midiName(r.best)}, that’s your middle octave, roughly Sa to Pa, and upper Sa (${midiName(r.best + 12)}) ${r.best + 12 <= r.hi + 1 ? 'is within reach' : 'is just above this song’s highest note: a good stretch goal'}.</p>
+    <p>${songLine}</p>
+    ${r.span < 9 ? `<p class="s sharp">You stayed within a small range (${Math.round(r.span)} semitones), so this is approximate. A song with higher and lower parts gives a better answer.</p>` : ''}
+    <p class="s mute">All drills, the tanpura, live feedback and ear training now use this key. Voice type is a rough guide from one song.</p>
+    <div class="grid2"><button class="btn pri" id="kfOk">Done</button><button class="btn ghost" id="kcAlt">Lower / higher</button></div>
+    <div id="kcAlts"></div>`;
+  $('#kcHear').onclick = () => { audioCtx(); tanpura.setSa(saHz()); if (!tanpura.on) { tanpura.start(); setDrone(); } playNote(saHz(), 1.2); };
+  $('#kfOk').onclick = () => { renderHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('#kcAlt').onclick = () => altPicker(S.keyInfo);
+  toast(`Key set: Sa = ${midiName(r.best)} (${harmoniumName(r.best)})`);
 }
 
 // ================= LIVE COACH =================
